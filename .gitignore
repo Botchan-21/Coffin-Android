@@ -1,0 +1,35 @@
+# Game files — never commit your copy of the game, the staging copy,
+# or the game ZIP. The repository contains the app shell (and its code)
+# only; builders supply their own legally acquired game files
+# (see README.md).
+/www/
+/staging/
+*.rpgmvp
+*.rpgmvo
+*.rpgmvm
+*.zip
+
+# Build outputs
+*.apk
+*.aab
+android/app/build/
+android/build/
+capacitor-project/
+.rpg2-tmp/
+node_modules/
+
+# Signing — never commit your keystore. Every release must be signed
+# with the same keystore, or a new release cannot install over the old
+# one and saves will be lost.
+*.keystore
+*.jks
+keystore.properties
+
+# Local config and logs
+local.properties
+.env
+*.log
+
+# OS
+.DS_Store
+Thumbs.db
