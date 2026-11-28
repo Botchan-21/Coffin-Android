@@ -1,0 +1,132 @@
+# Coffin for Android
+
+An unofficial native Android port of *The Coffin of Andy and Leyley*, with touch D-pad/joystick controls and an English/Indonesian language switch.
+
+The game runs on RPG Maker MV inside a native Android shell built with [rpg2android](https://www.npmjs.com/package/rpg2android) (Capacitor 6). No emulator is involved. The APK itself contains no game data: it loads the game from a ZIP file you provide (see [Installation](#installation)).
+
+> **Note**
+> This project does not include any game assets. You must provide the files from your own legally acquired copy of the game — as a ZIP file — to play.
+
+## Download
+
+- **APK:** [GitHub Releases](https://github.com/Botchan-21/Coffin-Android/releases) — the app shell, package `com.lo.coffin`. Latest: shell v20 (app version 1.0).
+
+## Installation
+
+1. Install the APK from GitHub Releases.
+2. Open **Coffin**. On first run the app asks for the game file: select the ZIP file, then run the game. The app extracts the ZIP once (about 2,613 files for this game), verifies the game can boot, then deletes the ZIP from the phone automatically — you keep your copy of the ZIP on your PC.
+3. Pick your language at the top of the loader (**Indonesia** / **English**, two big buttons). The same choice carries into the game, where an **EN / ID** button on the title screen switches it back. Use a game ZIP built for this shell (same game version and translation, with `data-en/` and `data-id/` folders, so the language switch works).
+
+A new release installs over the previous one without uninstalling, and saves are preserved (every release is signed with the same key).
+
+## How it works
+
+- The extracted game is served by Capacitor's own bridge at `https://localhost/` (`Bridge.setServerBasePath`), so the game, the loader, and the saves all share one origin. There is no custom HTTP server in the app and no open port.
+- Installing a game ZIP is atomic: files are extracted to a temporary folder, the boot files are verified (exact filenames, case-sensitive), and only then is the folder moved into place and the install committed. If anything fails, the previous game stays untouched.
+- The game makes no network requests of its own.
+
+## Features
+
+### Game file loading
+
+- **The APK contains no game data.** It reads the game from a ZIP file you supply, so the game files stay separate from the app. Pick a different ZIP any time to change the game version. ZIP is used because it is a single file that is easy to transfer to the phone (for example over USB); the app extracts it once on first install and deletes it afterwards.
+- The ZIP's entry names must use forward slashes (`/`). ZIPs made with PowerShell's `Compress-Archive` or .NET Framework `ZipFile.CreateFromDirectory` store backslashes instead, and the game will not load on Android.
+
+### Touch controls
+
+- **D-pad or Joystick**: switch between the two from the gear panel. The D-pad has four arrow buttons; the joystick is a draggable stick with a knob.
+- **A / B buttons** and a **menu (≡) button** on screen.
+- **Gear panel (Kontrol / Controls)**: show or hide each control (all controls, movement controls, A, B, menu), adjust the controls' **opacity**, and **edit the layout** by dragging the buttons where you want them.
+- **Gamepad-only input**: taps on the game canvas itself are disabled, so the touch controls are the way to play. The on-screen buttons still work as normal.
+- The gear panel scrolls in landscape, so every section is reachable.
+
+### Language
+
+- **Indonesia / English buttons** on the loader pick the language before the game starts; the **EN / ID button** at the top of the title screen switches it in game. Both read the same setting, so the loader and the game never disagree.
+- The game itself must ship the translation: the ZIP needs a `data-en/` folder (English) and a `data-id/` folder (Indonesian dialogue and system text). The gear panel's own labels switch language too.
+- **Credits** and **Quit Game** on the title screen stay in English in both modes.
+
+### Saves
+
+- Saves live in the shared `https://localhost/` origin, so they carry across releases installed over each other.
+- The loader can **export** saves to a file and **import** them back (backup before switching phones or reinstalling).
+
+### Diagnostics
+
+- **Audio diagnostics**: the gear panel shows the audio status (AudioContext state, current BGM, last error) and has a **Test sound** button.
+- **Debug toggle** on the loader: turn it on, restart the app, and the WebView can be inspected from a PC browser at `chrome://inspect`. The game page also records its scene, load errors, and failed requests to a diagnostics log.
+- **"Ported by Botchan21"** credit on the title screen.
+
+## System Requirements
+
+- **Android** 5.1 or newer (minSdk 22).
+- **Storage**: the APK (~3 MB) plus ~590 MB for the extracted game files — about 600 MB total. The game ZIP (~535 MB) is deleted from the phone automatically after a successful install, so the ZIP and the extracted game are never both kept on the phone (you keep your copy of the ZIP on your PC).
+- **Memory**: 2 GB or more recommended.
+- Tested on an Infinix phone (Helio G99, 8 GB RAM, Android 14).
+
+## Building
+
+Building requires a Windows PC.
+
+### 1. Clone the repository
+
+```
+git clone https://github.com/Botchan-21/Coffin-Android.git
+```
+
+### 2. Make the base project with rpg2android
+
+Build a base Capacitor project from your own legally acquired copy of *The Coffin of Andy and Leyley* with [rpg2android](https://www.npmjs.com/package/rpg2android) 1.0.0. That step decrypts the game into a staging copy and produces `capacitor-project/` with the `keystore/` folder (release keystore + `keystore.properties`) and the 15 launcher icon files. **Your original game files are never modified** — only the staging copy is used.
+
+For the language switch to work, the game files must already contain the translation as `data-en/` and `data-id/` folders (English and Indonesian). This repository does not include the translation.
+
+### 3. Install the dependencies
+
+- [Node.js](https://nodejs.org/) 24 (the build uses `npm.cmd`).
+- [rpg2android](https://www.npmjs.com/package/rpg2android) 1.0.0 (Capacitor 6.0.0).
+- [Android SDK](https://developer.android.com/studio): Android SDK Platform 34 and Build-Tools 34.0.0.
+- JDK 21 (Temurin).
+
+### 4. Install the gate dependencies
+
+```
+cd tools\gates
+npm install
+```
+
+This installs `jsdom` (see `tools/gates/package.json`), which the touch-control gates need.
+
+### 5. Prep, build, verify
+
+Run the scripts in `shell/scripts/` in order, from PowerShell, as direct foreground commands (not via `Start-Process` — a child process dies when the parent session ends, while a foreground process keeps running if the connection drops; follow progress in the log files under `<GameRoot>\tools\`):
+
+```powershell
+.\prep-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -BaseProject 'C:\Games\CoffinAndroid\coffin.apk-build16\capacitor-project' -ProjectName 'coffin-shell-v20' -ShellVersion 20
+.\build-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -ProjectName 'coffin-shell-v20' -ShellVersion 20
+.\verify-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -ProjectName 'coffin-shell-v20' -ShellVersion 20
+```
+
+- **Prep** copies the base project into a shell project, points `keystore.properties` at the shell project's keystore, removes the base project's `www/` and build outputs, then installs the shell loader (`shell/www/`) and `MainActivity.java`, verifying every file by SHA256. It also checks the shell version matches and that the gamepad file is the generated v20 file.
+- **Build** runs `npx cap copy` and `gradlew assembleRelease`, checks that `assets/public` holds only the loader files (no game assets), and prints the APK size, SHA256, package info, and certificate fingerprint.
+- **Verify** checks the finished APK before it is accepted: asset-free contents, language-switch files (hash-pinned), mobile-init v3, watchdog, gamepad v20 plus the runtime gates (`tools/gates/`, jsdom + smoke, 6 runs), native dex markers, manifest (no cleartext traffic), 15 mipmap icons, and the certificate fingerprint. It also verifies the known-good backup APKs were not touched and, when present, that the game ZIP has forward-slash entries only.
+
+The build produces:
+
+- `coffin-shell-v20.apk` — the asset-free app shell (engine + touch controls + game-file loader). Install it with:
+
+  ```
+  adb install -r coffin-shell-v20.apk
+  ```
+
+- The game ZIP is made separately by you: zip the decrypted staging files with a tool that stores forward-slash entry names (for example 7-Zip). Do not use PowerShell's `Compress-Archive` or .NET Framework `ZipFile.CreateFromDirectory` — they store backslashes, and the game will not load on Android.
+
+> **Signing**: releases must all be signed with the same keystore, or a new release cannot install over the old one (and saves will be lost). The repository does not include a keystore — keep yours safe and reuse it for every build. Copy `shell/keystore.properties.example` to `keystore.properties` in your base project and fill in your own values.
+
+## Credits
+
+- *The Coffin of Andy and Leyley* by [Nemlei](https://store.steampowered.com/app/2378900/The_Coffin_of_Andy_and_Leyley/).
+- RPG Maker MV by KADOKAWA.
+- [rpg2android](https://www.npmjs.com/package/rpg2android) and [Capacitor](https://capacitorjs.com/).
+- Ported by Botchan21.
+
+*The Coffin of Andy and Leyley* is a trademark of its respective owners. This project is not affiliated with or endorsed by them.
