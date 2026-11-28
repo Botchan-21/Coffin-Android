@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>The Coffin of Andy and Leyley</title>
+<style>
+  html,body{margin:0;padding:0;background:#000;color:#eee;font-family:Arial,sans-serif;height:100%}
+  body{display:flex;align-items:center;justify-content:center}
+  .card{width:340px;max-width:92vw;background:#141414;border:2px solid rgba(255,255,255,.35);border-radius:14px;padding:20px 22px;text-align:center;box-sizing:border-box}
+  h1{font-size:19px;margin:0 0 4px;color:#fff}
+  .sub{font-size:12px;color:#aaa;margin-bottom:14px}
+  .langrow{display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:12px}
+  .langlabel{font-size:13px;color:#aaa;white-space:nowrap}
+  .btn.lang{flex:1;margin-top:0;padding:9px 6px;font-size:14px}
+  .btn.lang.active{background:rgba(76,175,80,.55)}
+  .status{font-size:14px;line-height:1.5;background:rgba(255,255,255,.08);border-radius:10px;padding:10px;margin-bottom:12px;word-break:break-word;text-align:left}
+  .progress{height:10px;background:rgba(255,255,255,.12);border-radius:6px;overflow:hidden;margin-bottom:12px;display:none}
+  #bar{height:100%;width:0%;background:#4caf50}
+  .msg{font-size:13px;color:#ddd;min-height:18px;margin-bottom:12px;word-break:break-word;text-align:left}
+  .btn{display:block;width:100%;margin-top:10px;padding:12px 6px;border-radius:10px;background:rgba(76,175,80,.35);border:2px solid rgba(76,175,80,.9);color:#fff;font-size:15px;cursor:pointer}
+  .btn.primary{background:rgba(76,175,80,.55)}
+  .btn.ghost{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}
+  .btn.small{width:auto;display:inline-block;padding:6px 14px;font-size:13px;margin-top:14px}
+  .btn:disabled{opacity:.45;cursor:default}
+  .note{font-size:12px;color:#999;margin-top:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>The Coffin of Andy and Leyley</h1>
+  <div class="sub">Android Shell &middot; Ported by Botchan21</div>
+  <div class="langrow" id="langrow">
+    <span class="langlabel" id="lang-label">Bahasa</span>
+    <button id="btn-lang-id" class="btn lang active">Indonesia</button>
+    <button id="btn-lang-en" class="btn lang">English</button>
+  </div>
+  <div id="status" class="status">Memeriksa...</div>
+  <div id="save-info" class="status">Memeriksa save...</div>
+  <div id="progress" class="progress"><div id="bar"></div></div>
+  <div id="msg" class="msg"></div>
+  <button id="btn-pick" class="btn primary">Pilih file ZIP</button>
+  <button id="btn-play" class="btn" style="display:none">Mainkan</button>
+  <button id="btn-remove" class="btn ghost" style="display:none">Hapus game</button>
+  <button id="btn-export-save" class="btn ghost">Ekspor save</button>
+  <button id="btn-import-save" class="btn ghost">Impor save</button>
+  <button id="btn-debug" class="btn small">Debug: OFF</button>
+  <div class="note" id="note">Pilih file ZIP game, lalu run game.</div>
+</div>
+<script src="loader.js"></script>
+</body>
+</html>
