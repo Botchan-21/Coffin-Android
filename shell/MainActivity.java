@@ -1,6 +1,7 @@
 package com.lo.coffin;
 
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.net.Uri;
@@ -91,6 +92,12 @@ public class MainActivity extends BridgeActivity {
     private static final String GAME_TMP_NAME = "game-tmp";
     private static final String GAME_BAK_NAME = "game-bak";
     private static final String GAME_ZIP_NAME = "game.zip";
+    /** Language pack (drop-in): a ZIP containing exactly one data-<code>/ folder. */
+    private static final String LANG_ZIP_NAME = "lang-pack.zip";
+    /** Record of installed language packs (files/lang-packs.json). */
+    private static final String LANG_PACKS_NAME = "lang-packs.json";
+    /** Language codes that may be installed as a pack (same as the gamepad). */
+    private static final String[] LANG_PACK_CODES = {"id", "en", "es", "pt-br", "vi"};
     private static final String SHELL_INFO_NAME = ".shell-info.json";
     private static final int SHELL_VERSION = 20;
     private static final String PREFS_NAME = "coffin-shell";
@@ -130,6 +137,9 @@ public class MainActivity extends BridgeActivity {
     private final ActivityResultLauncher<String[]> zipPicker =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onZipPicked);
 
+    private final ActivityResultLauncher<String[]> langPicker =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onLangPackPicked);
+
     private boolean isDebugOn() {
         try {
             SharedPreferences p = getApplicationContext()
@@ -161,6 +171,13 @@ public class MainActivity extends BridgeActivity {
             }
         }
         super.onCreate(savedInstanceState);
+
+        // v21: lock to landscape (game is 1920x1080; panel & gamepad are
+        // designed landscape). sensorLandscape = rotating 180 degrees stays
+        // landscape. The manifest also gets
+        // android:screenOrientation="sensorLandscape" from prep-shell21
+        // (belt and braces).
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
 
         // RPG2Android: Immersive fullscreen mode
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -386,6 +403,7 @@ public class MainActivity extends BridgeActivity {
                     o.put("installedAt", -1);
                     o.put("zipDeleted", false);
                 }
+                o.put("langPacks", readLangPacks());
             } catch (JSONException e) {
                 Log.e(TAG, "getStatus", e);
             }
@@ -400,6 +418,20 @@ public class MainActivity extends BridgeActivity {
                             "application/zip", "application/x-zip-compressed"});
                 } catch (Exception e) {
                     Log.e(TAG, "pickZip launch failed", e);
+                    postError("Tidak bisa membuka pemilih file: " + e.getMessage());
+                }
+            });
+        }
+
+        /** Open the file picker for a language pack (data-<code>/ ZIP). */
+        @JavascriptInterface
+        public void pickLangPack() {
+            runOnUiThread(() -> {
+                try {
+                    langPicker.launch(new String[]{
+                            "application/zip", "application/x-zip-compressed"});
+                } catch (Exception e) {
+                    Log.e(TAG, "pickLangPack launch failed", e);
                     postError("Tidak bisa membuka pemilih file: " + e.getMessage());
                 }
             });
@@ -502,6 +534,166 @@ public class MainActivity extends BridgeActivity {
         }
         installing = true;
         new Thread(() -> installGame(uri)).start();
+    }
+
+    // ------------------------------------------------------------------
+    // Drop-in language pack ("Tambah bahasa", v21)
+    // ------------------------------------------------------------------
+
+    private void onLangPackPicked(Uri uri) {
+        if (uri == null) {
+            postJs("window.__shellCancelled && window.__shellCancelled();");
+            return;
+        }
+        if (installing) {
+            postError("Pemasangan sedang berjalan, tunggu selesai.");
+            return;
+        }
+        installing = true;
+        new Thread(() -> installLangPack(uri)).start();
+    }
+
+    /** Install a language pack: a ZIP containing exactly ONE data-<code>/ folder.
+     * Unlike installGame there is no folder swap — the pack is extracted
+     * straight into the existing game folder, and ONLY entries inside
+     * data-<code>/ are allowed (a pack must never overwrite js/,
+     * index.html, or the original data/). The gamepad detects the new
+     * folder via its existing data-<code>/System.json probe, then
+     * installLangPatch redirects DataManager to that folder. */
+    private void installLangPack(Uri uri) {
+        File zipFile = new File(getFilesDir(), LANG_ZIP_NAME);
+        try {
+            if (!isGameInstalled()) {
+                throw new IOException("Belum ada game terpasang. Pasang game dulu.");
+            }
+            postProgress(1, "Menyalin paket bahasa...");
+            String zipName = queryDisplayName(uri);
+            long zipSize = querySize(uri);
+            copyUriToFile(uri, zipFile, zipSize);
+            postProgress(25, "Memeriksa paket bahasa...");
+
+            if (!isValidZip(zipFile)) {
+                throw new IOException("File bukan ZIP yang valid (header PK tidak ditemukan).");
+            }
+            // Validate contents BEFORE extracting: exactly one data-<code>
+            // folder, known code, System.json present, >= 200 JSON files,
+            // and NO entries outside that folder.
+            String code;
+            int totalEntries;
+            try (ZipFile zf = new ZipFile(zipFile)) {
+                totalEntries = zf.size();
+                if (totalEntries <= 0) throw new IOException("ZIP kosong.");
+                String foundCode = null;
+                boolean hasSystem = false;
+                int jsonCount = 0;
+                Enumeration<? extends ZipEntry> en = zf.entries();
+                while (en.hasMoreElements()) {
+                    ZipEntry e = en.nextElement();
+                    String name = e.getName().replace('\\', '/');
+                    while (name.startsWith("/")) name = name.substring(1);
+                    if (name.isEmpty() || name.contains("..")) {
+                        throw new IOException("Entri ZIP tidak aman: " + e.getName());
+                    }
+                    String[] parts = name.split("/", 2);
+                    if (parts.length < 2 || !parts[0].startsWith("data-")) {
+                        throw new IOException("Paket bahasa hanya boleh berisi folder data-<kode>/ "
+                                + "(ditemukan: " + e.getName() + ").");
+                    }
+                    String c = parts[0].substring(5);
+                    boolean known = false;
+                    for (String k : LANG_PACK_CODES) if (k.equals(c)) { known = true; break; }
+                    if (!known) {
+                        throw new IOException("Kode bahasa tidak dikenal: " + c
+                                + " (yang didukung: id, en, es, pt-br, vi).");
+                    }
+                    if (foundCode == null) foundCode = c;
+                    else if (!foundCode.equals(c)) {
+                        throw new IOException("Paket berisi lebih dari satu bahasa: "
+                                + foundCode + " dan " + c + ".");
+                    }
+                    if (parts[1].equals("System.json")) hasSystem = true;
+                    if (parts[1].toLowerCase(Locale.US).endsWith(".json")) jsonCount++;
+                }
+                if (foundCode == null) throw new IOException("Tidak ada folder data-<kode>/ di ZIP.");
+                if (!hasSystem) {
+                    throw new IOException("System.json tidak ditemukan di data-" + foundCode + "/.");
+                }
+                if (jsonCount < 200) {
+                    throw new IOException("Paket bahasa tidak lengkap (" + jsonCount
+                            + " file JSON, seharusnya 233).");
+                }
+                code = foundCode;
+            }
+
+            // Extract into the game folder (same helper: backslash
+            // normalisation + Zip Slip guard). Only data-<code>/ gets in,
+            // because the validation above rejected every other entry.
+            postProgress(40, "Memasang paket bahasa...");
+            int done = unzip(zipFile, gameDir(), totalEntries);
+
+            // Verify the result on disk (exact case) before committing.
+            postProgress(80, "Memeriksa paket bahasa...");
+            File langDir = new File(gameDir(), "data-" + code);
+            if (!new File(langDir, "System.json").isFile()) {
+                throw new IOException("System.json hilang setelah ekstrak (data-" + code + ").");
+            }
+            int onDisk = countJsonFiles(langDir);
+            if (onDisk < 200) {
+                throw new IOException("Paket bahasa tidak lengkap di disk (" + onDisk
+                        + " file JSON).");
+            }
+
+            // Record the install (files/lang-packs.json) + delete the temp ZIP.
+            JSONObject packs = readLangPacks();
+            JSONObject entry = new JSONObject();
+            entry.put("zipName", zipName);
+            entry.put("zipSize", zipFile.length());
+            entry.put("files", done);
+            entry.put("installedAt", System.currentTimeMillis());
+            packs.put(code, entry);
+            writeText(new File(getFilesDir(), LANG_PACKS_NAME), packs.toString());
+            if (zipFile.exists() && !zipFile.delete()) {
+                Log.w(TAG, "could not delete lang-pack.zip after install");
+            }
+
+            postProgress(100, "Selesai.");
+            postJs("window.__langPackDone && window.__langPackDone("
+                    + JSONObject.quote(code) + ");");
+            Log.i(TAG, "Lang pack OK: data-" + code + " (" + done
+                    + " files dari " + zipName + ")");
+        } catch (Exception e) {
+            Log.e(TAG, "installLangPack failed", e);
+            if (zipFile.exists() && !zipFile.delete()) {
+                Log.w(TAG, "could not delete lang-pack.zip after failure");
+            }
+            postError("Gagal memasang paket bahasa: " + e.getMessage());
+        } finally {
+            installing = false;
+        }
+    }
+
+    /** Count *.json files inside a folder (recursive). */
+    private int countJsonFiles(File dir) {
+        int n = 0;
+        if (dir == null || !dir.isDirectory()) return 0;
+        File[] kids = dir.listFiles();
+        if (kids == null) return 0;
+        for (File k : kids) {
+            if (k.isDirectory()) n += countJsonFiles(k);
+            else if (k.getName().toLowerCase(Locale.US).endsWith(".json")) n++;
+        }
+        return n;
+    }
+
+    /** Read the record of installed language packs (empty when none). */
+    private JSONObject readLangPacks() {
+        try {
+            File f = new File(getFilesDir(), LANG_PACKS_NAME);
+            if (!f.exists()) return new JSONObject();
+            return new JSONObject(readText(f));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
     }
 
     private void installGame(Uri uri) {
