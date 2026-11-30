@@ -9,13 +9,13 @@ The game runs on RPG Maker MV inside a native Android shell built with [rpg2andr
 
 ## Download
 
-- **APK:** [GitHub Releases](https://github.com/Botchan-21/Coffin-Android/releases) — the app shell, package `com.lo.coffin`. Latest: shell v20 (app version 1.0).
+- **APK:** [GitHub Releases](https://github.com/Botchan-21/Coffin-Android/releases) — the app shell, package `com.lo.coffin`. Latest: shell v21 (app version 1.0).
 
 ## Installation
 
 1. Install the APK from GitHub Releases.
 2. Open **Coffin**. On first run the app asks for the game file: select the ZIP file, then run the game. The app extracts the ZIP once (about 2,613 files for this game), verifies the game can boot, then deletes the ZIP from the phone automatically — you keep your copy of the ZIP on your PC.
-3. Pick your language at the top of the loader (**Indonesia** / **English**, two big buttons). The same choice carries into the game, where an **EN / ID** button on the title screen switches it back. Use a game ZIP built for this shell (same game version and translation, with `data-en/` and `data-id/` folders, so the language switch works).
+3. Pick your language at the top of the loader (**Indonesia** / **English**, two big buttons). The same choice carries into the game, where the gear panel's **Bahasa** tab switches it (Indonesia, English, Español, Português, Tiếng Việt — see [Language](#language)). Use a game ZIP built for this shell (same game version and translation, with `data-en/` and `data-id/` folders, so the language switch works).
 
 A new release installs over the previous one without uninstalling, and saves are preserved (every release is signed with the same key).
 
@@ -34,16 +34,17 @@ A new release installs over the previous one without uninstalling, and saves are
 
 ### Touch controls
 
-- **D-pad or Joystick**: switch between the two from the gear panel. The D-pad has four arrow buttons; the joystick is a draggable stick with a knob.
-- **A / B buttons** and a **menu (≡) button** on screen.
-- **Gear panel (Kontrol / Controls)**: show or hide each control (all controls, movement controls, A, B, menu), adjust the controls' **opacity**, and **edit the layout** by dragging the buttons where you want them.
+- **D-pad or Joystick**: switch between the two from the gear panel. The D-pad has four arrow buttons; the joystick is a draggable stick with a knob. **Run** by pushing the joystick past ~80% of its travel (walk below ~70%), or double-tap then hold a D-pad direction.
+- **A / B buttons** and an **FF (fast-forward) button** on screen, in a thumb arc at the bottom right. A is the large green button, B the red ✕, FF the small purple ▶▶ — hold FF to fast-forward dialogue. There is no menu button: B does the same job.
+- **Gear panel (Kontrol / Bahasa / Game)**: show or hide each control (all controls, movement controls, A, B, FF), adjust the controls' **opacity** and **button size**, and **edit the layout** by dragging the buttons where you want them. The panel is locked to landscape and its Bahasa tab scrolls.
 - **Gamepad-only input**: taps on the game canvas itself are disabled, so the touch controls are the way to play. The on-screen buttons still work as normal.
 - The gear panel scrolls in landscape, so every section is reachable.
 
 ### Language
 
-- **Indonesia / English buttons** on the loader pick the language before the game starts; the **EN / ID button** at the top of the title screen switches it in game. Both read the same setting, so the loader and the game never disagree.
+- **Indonesia / English buttons** on the loader pick the language before the game starts; the gear panel's **Bahasa** tab switches it in game (Indonesia, English, Español, Português, Tiếng Việt). Both read the same setting, so the loader and the game never disagree.
 - The game itself must ship the translation: the ZIP needs a `data-en/` folder (English) and a `data-id/` folder (Indonesian dialogue and system text). The gear panel's own labels switch language too.
+- **Add language (Tambah bahasa):** the Bahasa tab has a **Tambah bahasa** button — pick a language-pack ZIP (`data-es.zip`, `data-vi.zip`, `data-pt-br.zip`) and the app installs it into the game folder as `data-<lang>/`. The panel detects it automatically (the "soon" tag disappears), and **Otomatis** mode picks it when it matches the device language. The original `data/` folder is never overwritten.
 - **Credits** and **Quit Game** on the title screen stay in English in both modes.
 
 ### Saves
@@ -53,7 +54,6 @@ A new release installs over the previous one without uninstalling, and saves are
 
 ### Diagnostics
 
-- **Audio diagnostics**: the gear panel shows the audio status (AudioContext state, current BGM, last error) and has a **Test sound** button.
 - **Debug toggle** on the loader: turn it on, restart the app, and the WebView can be inspected from a PC browser at `chrome://inspect`. The game page also records its scene, load errors, and failed requests to a diagnostics log.
 - **"Ported by Botchan21"** credit on the title screen.
 
@@ -67,6 +67,13 @@ A new release installs over the previous one without uninstalling, and saves are
 ## Building
 
 Building requires a Windows PC.
+
+> **Note — shell v21:** the v21 build used the updated prep/verify scripts
+> (`prep-shell21.ps1` / `verify-shell21.ps1`, hash-pinned to the v21 files
+> and gated by `test-v21.cjs`, 72 checks). The generic scripts in
+> `shell/scripts/` below still target v20 and will be updated in a
+> follow-up; the steps are the same, only the pinned hashes and the gate
+> differ.
 
 ### 1. Clone the repository
 
