@@ -29,6 +29,7 @@ import org.json.JSONObject;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -37,6 +38,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
@@ -139,6 +141,19 @@ public class MainActivity extends BridgeActivity {
 
     private final ActivityResultLauncher<String[]> langPicker =
             registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onLangPackPicked);
+
+    // Save extract (build #6): SAF CreateDocument writes the save JSON to a
+    // location the user picks (e.g. Downloads) — outside the app's data, so
+    // it survives an uninstall. The JSON is held in a field until the user
+    // picks a location. Save import uses a plain OpenDocument picker.
+    private volatile String pendingSaveExportJson;
+
+    private final ActivityResultLauncher<String> saveExportPicker =
+            registerForActivityResult(new ActivityResultContracts.CreateDocument("application/json"),
+                    this::onSaveExportPicked);
+
+    private final ActivityResultLauncher<String[]> saveImportPicker =
+            registerForActivityResult(new ActivityResultContracts.OpenDocument(), this::onSaveImportPicked);
 
     private boolean isDebugOn() {
         try {
@@ -333,7 +348,13 @@ public class MainActivity extends BridgeActivity {
             postError("Belum ada game terpasang. Pilih file ZIP dulu.");
             return;
         }
-        runOnUiThread(() -> {
+        // Refresh the shell files on a background thread BEFORE the game
+        // loads (build #6): if the APK carries newer shell files than the
+        // installed game folder, copy them over first — then setServerBasePath.
+        // Without this, updating the APK never changes how the game looks.
+        new Thread(() -> {
+            refreshShellAssetsIfNeeded();
+            runOnUiThread(() -> {
             try {
                 Bridge b = getBridge();
                 if (b == null) {
@@ -350,7 +371,93 @@ public class MainActivity extends BridgeActivity {
                 Log.e(TAG, "loadGame failed", e);
                 postError("Gagal memuat game: " + e.getMessage());
             }
-        });
+            });
+        }).start();
+    }
+
+    // Shell files copied from the APK into the game folder at ZIP-install
+    // time (and refreshed here when the APK is newer).
+    private static final String[] SHELL_ASSET_FILES = {
+            "watchdog.js", "virtual-gamepad.js", "mobile-init.js", "shell-loader.js"
+    };
+    private static final Object REFRESH_LOCK = new Object();
+
+    // Auto-refresh shell files (build #6, 1 Dec 2026): updating the APK
+    // never touches an already-installed game folder, so the gamepad on the
+    // phone can lag several builds behind (the game looks unchanged after an
+    // update). At boot, compare the SHA-256 of each installed shell file
+    // with the APK asset (not the version number — GP8_VERSION is the same
+    // for every v21 build); when one differs, copy it over and patch the
+    // index if needed. A refresh must never break booting: every error is
+    // swallowed and the game still loads with the old files. REFRESH_LOCK
+    // keeps two refreshes from writing the same file at once.
+    private void refreshShellAssetsIfNeeded() {
+        synchronized (REFRESH_LOCK) {
+            try {
+                File dir = gameDir();
+                if (!new File(dir, "index.html").exists()) return;
+                boolean changed = false;
+                for (String name : SHELL_ASSET_FILES) {
+                    try {
+                        File installed = new File(dir, name);
+                        String installedHash = installed.exists() ? sha256Of(installed) : null;
+                        String assetHash = sha256OfAsset("public/" + name);
+                        if (assetHash == null) continue;
+                        if (!assetHash.equals(installedHash)) {
+                            copyAssetToGame("public/" + name, name, dir);
+                            changed = true;
+                            Log.i(TAG, "refresh: " + name + " updated (hash changed)");
+                        }
+                    } catch (Exception e) {
+                        Log.w(TAG, "refresh: failed to check/copy " + name, e);
+                    }
+                }
+                if (changed) {
+                    try {
+                        patchGameIndex(new File(dir, "index.html"));
+                    } catch (Exception e) {
+                        Log.w(TAG, "refresh: patchGameIndex failed", e);
+                    }
+                    try {
+                        JSONObject info = readShellInfo();
+                        info.put("gameVersion", readGamepadVersion(new File(dir, "virtual-gamepad.js")));
+                        info.put("shellVersion", SHELL_VERSION);
+                        writeText(shellInfoFile(), info.toString());
+                    } catch (Exception e) {
+                        Log.w(TAG, "refresh: failed to update .shell-info.json", e);
+                    }
+                    Log.i(TAG, "refresh: shell files updated from APK");
+                }
+            } catch (Exception e) {
+                Log.w(TAG, "refreshShellAssetsIfNeeded failed, continuing with old files", e);
+            }
+        }
+    }
+
+    private String sha256Of(File f) {
+        try (InputStream in = new BufferedInputStream(new FileInputStream(f))) {
+            return sha256OfStream(in);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String sha256OfAsset(String assetPath) {
+        try (InputStream in = new BufferedInputStream(getAssets().open(assetPath))) {
+            return sha256OfStream(in);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private String sha256OfStream(InputStream in) throws Exception {
+        MessageDigest md = MessageDigest.getInstance("SHA-256");
+        byte[] buf = new byte[32768];
+        int r;
+        while ((r = in.read(buf)) >= 0) md.update(buf, 0, r);
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format(Locale.US, "%02x", b));
+        return sb.toString();
     }
 
     private void showLoader() {
@@ -433,6 +540,46 @@ public class MainActivity extends BridgeActivity {
                 } catch (Exception e) {
                     Log.e(TAG, "pickLangPack launch failed", e);
                     postError("Tidak bisa membuka pemilih file: " + e.getMessage());
+                }
+            });
+        }
+
+        /** Extract saves: open a location picker, then write the save JSON
+         * to the file the user picks (outside the app's data — it survives
+         * an uninstall). The result is reported via
+         * window.__saveExportDone(ok). */
+        @JavascriptInterface
+        public void exportSavesToFile(String json) {
+            if (json == null) {
+                postJs("window.__saveExportDone && window.__saveExportDone(false);");
+                return;
+            }
+            pendingSaveExportJson = json;
+            runOnUiThread(() -> {
+                try {
+                    saveExportPicker.launch("coffin-saves.json");
+                } catch (Exception e) {
+                    Log.e(TAG, "exportSavesToFile launch failed", e);
+                    postError("Tidak bisa membuka pemilih file: " + e.getMessage());
+                    postJs("window.__saveExportDone && window.__saveExportDone(false);");
+                }
+            });
+        }
+
+        /** Import saves from a file: open a file picker, read the JSON,
+         * store it in files/saves-export.json, then tell the loader via
+         * window.__saveImportData(ok) — the loader reads the content
+         * through the existing importSaves(). */
+        @JavascriptInterface
+        public void importSavesFromFile() {
+            runOnUiThread(() -> {
+                try {
+                    saveImportPicker.launch(new String[]{
+                            "application/json", "text/plain"});
+                } catch (Exception e) {
+                    Log.e(TAG, "importSavesFromFile launch failed", e);
+                    postError("Tidak bisa membuka pemilih file: " + e.getMessage());
+                    postJs("window.__saveImportData && window.__saveImportData(false);");
                 }
             });
         }
@@ -551,6 +698,57 @@ public class MainActivity extends BridgeActivity {
         }
         installing = true;
         new Thread(() -> installLangPack(uri)).start();
+    }
+
+    // ------------------------------------------------------------------
+    // Save extract / import (build #6)
+    // ------------------------------------------------------------------
+
+    private void onSaveExportPicked(Uri uri) {
+        String json = pendingSaveExportJson;
+        pendingSaveExportJson = null;
+        if (uri == null || json == null) {
+            postJs("window.__saveExportDone && window.__saveExportDone(false);");
+            return;
+        }
+        try (OutputStream out = getContentResolver().openOutputStream(uri)) {
+            if (out == null) throw new IOException("Tidak bisa membuka file tujuan.");
+            out.write(json.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            Log.i(TAG, "saves extracted (" + json.length() + " chars) -> " + uri);
+            postJs("window.__saveExportDone && window.__saveExportDone(true);");
+        } catch (Exception e) {
+            Log.e(TAG, "onSaveExportPicked", e);
+            postError("Gagal menulis file save: " + e.getMessage());
+            postJs("window.__saveExportDone && window.__saveExportDone(false);");
+        }
+    }
+
+    private void onSaveImportPicked(Uri uri) {
+        if (uri == null) {
+            postJs("window.__saveImportData && window.__saveImportData(false);");
+            return;
+        }
+        new Thread(() -> {
+            try (InputStream in = getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("Tidak bisa membuka file save.");
+                ByteArrayOutputStream buf = new ByteArrayOutputStream();
+                byte[] b = new byte[32768];
+                int r;
+                while ((r = in.read(b)) >= 0) buf.write(b, 0, r);
+                String json = new String(buf.toByteArray(), StandardCharsets.UTF_8);
+                // Validate: it must be a JSON object — otherwise do not
+                // overwrite the internal file (the loader shows importFail).
+                new JSONObject(json);
+                writeText(new File(getFilesDir(), "saves-export.json"), json);
+                Log.i(TAG, "saves imported from file (" + json.length() + " chars)");
+                postJs("window.__saveImportData && window.__saveImportData(true);");
+            } catch (Exception e) {
+                Log.e(TAG, "onSaveImportPicked", e);
+                postError("Gagal membaca file save: " + e.getMessage());
+                postJs("window.__saveImportData && window.__saveImportData(false);");
+            }
+        }).start();
     }
 
     /** Install a language pack: a ZIP containing exactly ONE data-<code>/ folder.
