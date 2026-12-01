@@ -42,10 +42,12 @@
       savesSlots: 'slot',
       exportSave: 'Ekspor save',
       importSave: 'Impor save',
-      exportOk: 'Save diekspor ke saves-export.json.',
+      exportPick: 'Pilih lokasi untuk menyimpan file save…',
+      importPick: 'Pilih file save yang mau diimpor…',
+      exportOk: 'Save diekspor. Simpan file itu — bisa diimpor lagi setelah install ulang aplikasi.',
       exportFail: 'Gagal mengekspor save.',
       importOk: 'Save diimpor.',
-      importNone: 'Tidak ada file saves-export.json.',
+      importNone: 'Tidak ada file save yang dipilih.',
       importFail: 'Gagal mengimpor save.',
       debugOn: 'Debug: ON (chrome://inspect)',
       debugOff: 'Debug: OFF',
@@ -74,10 +76,12 @@
       savesSlots: 'slots',
       exportSave: 'Export saves',
       importSave: 'Import saves',
-      exportOk: 'Saves exported to saves-export.json.',
+      exportPick: 'Choose where to save the save file…',
+      importPick: 'Choose the save file to import…',
+      exportOk: 'Saves exported. Keep that file — you can import it again after reinstalling the app.',
       exportFail: 'Failed to export saves.',
       importOk: 'Saves imported.',
-      importNone: 'No saves-export.json file.',
+      importNone: 'No save file chosen.',
       importFail: 'Failed to import saves.',
       debugOn: 'Debug: ON (chrome://inspect)',
       debugOff: 'Debug: OFF',
@@ -266,19 +270,30 @@
   });
   el('btn-export-save').addEventListener('click', function () {
     var c = shell();
-    if (!c || !c.exportSaves) { setMsg(t('noShell')); return; }
+    if (!c || !c.exportSavesToFile) { setMsg(t('noShell')); return; }
     try {
       var data = {};
       var keys = saveKeys();
       for (var i = 0; i < keys.length; i++) data[keys[i]] = localStorage.getItem(keys[i]);
       try { data['tcoaal-lang'] = localStorage.getItem('tcoaal-lang') || ''; } catch (e) {}
-      var ok = c.exportSaves(JSON.stringify(data));
-      setMsg(ok ? t('exportOk') : t('exportFail'));
+      setMsg(t('exportPick'));
+      c.exportSavesToFile(JSON.stringify(data));
     } catch (e) { setMsg(String(e && e.message || e)); }
   });
+  window.__saveExportDone = function (ok) {
+    setMsg(ok ? t('exportOk') : t('exportFail'));
+  };
   el('btn-import-save').addEventListener('click', function () {
     var c = shell();
-    if (!c || !c.importSaves) { setMsg(t('noShell')); return; }
+    if (!c || !c.importSavesFromFile) { setMsg(t('noShell')); return; }
+    try {
+      setMsg(t('importPick'));
+      c.importSavesFromFile();
+    } catch (e) { setMsg(String(e && e.message || e)); }
+  });
+  window.__saveImportData = function (ok) {
+    var c = shell();
+    if (!ok || !c || !c.importSaves) { setMsg(t('importNone')); return; }
     try {
       var raw = c.importSaves();
       if (!raw) { setMsg(t('importNone')); return; }
@@ -292,7 +307,7 @@
       setMsg(t('importOk') + ' (' + n + ')');
       el('save-info').textContent = saveInfoText();
     } catch (e) { setMsg(t('importFail') + ' ' + String(e && e.message || e)); }
-  });
+  };
 
   applyLang();
   refresh();
