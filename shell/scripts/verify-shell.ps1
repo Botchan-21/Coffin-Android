@@ -1,13 +1,13 @@
 # Coffin-Android - verify shell APK (parameterized; Windows + PowerShell 5.1+).
 #
 # Verifies the shell APK built by build-shell.ps1: asset-free, language
-# switch, mobile-init v3, watchdog, gamepad v20 + gates, native dex,
+# switch, mobile-init v22, watchdog, gamepad v22 + gates, native dex,
 # manifest, icons, certificate, and (when present) that the known-good
 # backup APKs and the game ZIP were not touched.
 #
 # Usage:
 #   .\verify-shell.ps1 [-GameRoot 'C:\Games\CoffinAndroid'] `
-#     [-ProjectName 'coffin-shell-v20'] [-ShellVersion 20] `
+#     [-ProjectName 'coffin-shell-v22'] [-ShellVersion 22] `
 #     [-SdkRoot 'C:\Android\Sdk']
 #
 # Prerequisites (on the builder's PC):
@@ -24,8 +24,8 @@
 # builder's machine is embedded in the logic (only default values).
 param(
     [string]$GameRoot = 'C:\Games\CoffinAndroid',
-    [string]$ProjectName = 'coffin-shell-v20',
-    [int]$ShellVersion = 20,
+    [string]$ProjectName = 'coffin-shell-v22',
+    [int]$ShellVersion = 22,
     [string]$SdkRoot = 'C:\Android\Sdk',
     [string]$RepoRoot = '',
     [string]$ExpectedCertSha256 = '9B:0C:9C:9C:8E:12:5C:EF:40:C9:39:F3:22:94:B1:47:19:2E:55:6B:DF:48:B7:4D:1A:BE:19:00:F9:59:E0:17',
@@ -64,9 +64,9 @@ try {
     $pub = "$tmp\assets\public"
     $pFiles = Get-ChildItem $pub -Recurse -File | ForEach-Object { $_.FullName.Substring($pub.Length + 1) }
     Write-Output ("assets/public: {0} files: {1}" -f $pFiles.Count, ($pFiles -join ', '))
-    $want = @('cordova.js','cordova_plugins.js','index.html','loader.js','mobile-init.js','shell-loader.js','virtual-gamepad.js','watchdog.js')
+    $want = @('cordova.js','cordova_plugins.js','index.html','loader.js','mobile-init.js','shell-loader.js','virtual-gamepad.js','watchdog.js','art\art-tv.jpg','art\art-portraits.jpg')
     foreach ($w in $want) { if ($pFiles -notcontains $w) { throw "assets/public missing $w" } }
-    if ($pFiles.Count -ne 8) { throw 'assets/public must be exactly 8 files' }
+    if ($pFiles.Count -ne 10) { throw 'assets/public must be exactly 10 files (8 shell + 2 launcher art)' }
     $allF = Get-ChildItem $tmp -Recurse -File | ForEach-Object { $_.FullName.Substring($tmp.Length + 1) }
     $bad = @($allF | Where-Object { $_ -match '^assets/public/(data|img|audio|js)/' -or $_ -match 'rpg_' -or $_ -match '\.(rpgmvp|rpgmvo)$' })
     if ($bad.Count -gt 0) { throw ("APK contains game assets: {0}" -f ($bad -join ', ')) }
@@ -74,40 +74,45 @@ try {
     # --- 1b. loader in APK = two-button language switch (hash pin) ---
     $ldHash = (Get-FileHash "$pub\loader.js" -Algorithm SHA256).Hash
     Write-Output ("loader.js APK SHA256={0}" -f $ldHash)
-    if ($ldHash -ne 'F91AD14F12FF5EC7EC124EC62D4536A64316602C6FA179714600FEF45C511AF3') { throw 'loader.js in APK is not the repo version' }
+    if ($ldHash -ne '467964D113D4A9A4E975E1AD165DBD2BCC6F751FEB80979E94A0BB4CA56DD54D') { throw 'loader.js in APK is not the repo version' }
     $ldTxt = Get-Content "$pub\loader.js" -Raw
-    if ($ldTxt -notmatch 'btn-lang-id' -or $ldTxt -notmatch 'btn-lang-en' -or $ldTxt -notmatch 'langLabel' -or $ldTxt -notmatch 'setLang') { throw 'loader.js in APK has no language switch' }
-    if ($ldTxt -match "el\('btn-lang'\)") { throw 'loader.js in APK still uses old btn-lang' }
+    if ($ldTxt -notmatch 'setLang' -or $ldTxt -notmatch 'transitionToArt') { throw 'loader.js in APK has no language switch or torn-paper art transition' }
+    if ($ldTxt -match "el\('btn-lang'\)" -or $ldTxt -match "el\('btn-pick'\)") { throw 'loader.js in APK still uses old button ids' }
     $idxHash = (Get-FileHash "$pub\index.html" -Algorithm SHA256).Hash
     Write-Output ("index.html APK SHA256={0}" -f $idxHash)
-    if ($idxHash -ne 'A7FCC346900DFF040E681FEF305A27D01D5CE246304EB753C125798ECA3FA911') { throw 'index.html in APK is not the repo version' }
+    if ($idxHash -ne '00C43AF07B71D88363A94B5EDDBB0D3F70465BFCA3E32CCA617CA28841806F83') { throw 'index.html in APK is not the repo version' }
     $idxTxt = Get-Content "$pub\index.html" -Raw
-    if ($idxTxt -notmatch 'langrow' -or $idxTxt -notmatch 'btn-lang-id' -or $idxTxt -notmatch 'btn-lang-en') { throw 'index.html in APK has no language switch' }
+    if ($idxTxt -notmatch 'data-l="id"' -or $idxTxt -notmatch 'data-l="en"') { throw 'index.html in APK has no language switch (mockup [data-l])' }
+    if ($idxTxt -notmatch 'id="poster"' -or $idxTxt -notmatch 'art/art-tv.jpg' -or $idxTxt -notmatch 'art/art-portraits.jpg') { throw 'index.html in APK has no mockup poster or bundled arts' }
     if ($idxTxt -match 'id="btn-lang"') { throw 'index.html in APK still has the small old btn-lang button' }
-    Write-Output 'LANGUAGE SWITCH in APK: two Indonesia/English buttons + langLabel, old btn-lang gone'
-    # --- 2. mobile-init.js in APK = v3 (centering fix) ---
+    $artTvHash = (Get-FileHash "$pub\art\art-tv.jpg" -Algorithm SHA256).Hash
+    if ($artTvHash -ne '104C6BD958C9310AB69F4F04F962D43C175D59742A27750614CFF278956ACE89') { throw 'art-tv.jpg in APK is not the repo version' }
+    $artPoHash = (Get-FileHash "$pub\art\art-portraits.jpg" -Algorithm SHA256).Hash
+    if ($artPoHash -ne '38A0646001D59A64CC9C6974975036B5F629BDA2DC5D48B03CFE2F86736075E1') { throw 'art-portraits.jpg in APK is not the repo version' }
+    Write-Output 'LAUNCHER in APK: mockup portrait poster + 2 bundled arts, [data-l] language switch, old btn-lang gone'
+    # --- 2. mobile-init.js in APK = v22 (display modes + quality) ---
     $mi = Get-FileHash "$pub\mobile-init.js" -Algorithm SHA256
     Write-Output ("mobile-init.js APK SHA256={0}" -f $mi.Hash)
-    if ($mi.Hash -ne '563399228E67FA4DB9A838525DBB366DFB61EE2ECF86AE31E34348331B563BAC') { throw 'mobile-init.js in APK is not the repo version' }
+    if ($mi.Hash -ne '45A9206B7BF2758BBEE5CDBB93225B6BD18720834FBB596B2BAD67E151BABC8B') { throw 'mobile-init.js in APK is not the repo version' }
     $miTxt = Get-Content "$pub\mobile-init.js" -Raw
     if ($miTxt -notmatch 'visualViewport') { throw 'mobile-init.js in APK does not contain visualViewport' }
-    Write-Output 'MOBILE-INIT: v3 (visualViewport + 500 ms reassert)'
+    Write-Output 'MOBILE-INIT: v22 (visualViewport + 500 ms reassert + display/quality)'
     # --- 2b. watchdog.js in APK ---
     $wdTxt = Get-Content "$pub\watchdog.js" -Raw
     if ($wdTxt -notmatch 'shell-watchdog') { throw 'watchdog.js in APK does not contain the shell-watchdog overlay' }
     if ($wdTxt -notmatch 'SceneManager._scene') { throw 'watchdog.js in APK does not watch SceneManager._scene' }
     if ($wdTxt -notmatch 'logDiag') { throw 'watchdog.js in APK does not call CoffinShell.logDiag' }
     Write-Output 'WATCHDOG: overlay + scene + XHR + logDiag present'
-    # --- 3. virtual-gamepad.js in APK = v20 + gates ---
+    # --- 3. virtual-gamepad.js in APK = v22 + gates ---
     $vgHash = (Get-FileHash "$pub\virtual-gamepad.js" -Algorithm SHA256).Hash
     Write-Output ("virtual-gamepad.js APK SHA256={0}" -f $vgHash)
-    if ($vgHash -ne '2C316B0A6DF571DA16A4195DF72BC4B033FD482D054A5D4849CA3432AE2BB8F9') { throw 'virtual-gamepad.js in APK is not the repo v20 file' }
+    if ($vgHash -ne '52A7CFF2914D1FD6C16F718A0136A218F9B420AA6C5A70F8A278CFA987A05D32') { throw 'virtual-gamepad.js in APK is not the repo v22 file' }
     $vgTxt = Get-Content "$pub\virtual-gamepad.js" -Raw
-    if ($vgTxt -notmatch 'GP8_VERSION=20') { throw 'virtual-gamepad.js in APK is not v20' }
+    if ($vgTxt -notmatch 'GP8_VERSION=22') { throw 'virtual-gamepad.js in APK is not v22' }
     if ($vgTxt -match 'installTitleLangPatch') { throw 'virtual-gamepad.js in APK still has the title patch' }
     if ($vgTxt -match 'gp-dc') { throw 'virtual-gamepad.js in APK still has gp-dc' }
     if ($vgTxt -match 'fetch\s*\(' -or $vgTxt -match 'window\.open') { throw 'virtual-gamepad.js in APK makes network requests or opens external links (not allowed)' }
-    Write-Output 'GAMEPAD: v20, title patch removed, gp-dc removed, no network requests'
+    Write-Output 'GAMEPAD: v22, title patch removed, gp-dc removed, no network requests'
     $vgApk = "$tmp\vg-apk.js"
     Copy-Item "$pub\virtual-gamepad.js" $vgApk -Force
     $miApk = "$tmp\mi-apk.js"

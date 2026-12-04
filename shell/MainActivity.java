@@ -12,6 +12,7 @@ import android.util.Log;
 import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.view.WindowManager;
 import android.webkit.ConsoleMessage;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
@@ -51,11 +52,11 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * Coffin Shell v20 - MainActivity (asset-free shell APK).
+ * Coffin Shell v22 - MainActivity (asset-free shell APK).
  *
  * v19: loader language switch made clearly visible (two large
  * Indonesia/English buttons, the same 'tcoaal-lang' key as the gamepad);
- * SHELL_VERSION 20; DEBUG_DEFAULT=false (public release — debug toggle in
+ * SHELL_VERSION 22; DEBUG_DEFAULT=false (public release — debug toggle in
  * the loader still available, takes effect after restarting the app).
  *
  * v18 architecture (replacing the GameServer HTTP server from B18):
@@ -82,8 +83,8 @@ import java.util.zip.ZipFile;
  * (BridgeWebChromeClient subclass). The game-page watchdog logs
  * errors/failed requests to files/diag.log via CoffinShell.logDiag.
  *
- * Gamepad GP8_VERSION stays 20 (unchanged); SHELL_VERSION below
- * must match (20 for shell v20).
+ * Gamepad GP8_VERSION stays 22 (unchanged); SHELL_VERSION below
+ * must match (22 for shell v22).
  */
 public class MainActivity extends BridgeActivity {
 
@@ -101,10 +102,10 @@ public class MainActivity extends BridgeActivity {
     /** Language codes that may be installed as a pack (same as the gamepad). */
     private static final String[] LANG_PACK_CODES = {"id", "en", "es", "pt-br", "vi"};
     private static final String SHELL_INFO_NAME = ".shell-info.json";
-    private static final int SHELL_VERSION = 20;
+    private static final int SHELL_VERSION = 22;
     private static final String PREFS_NAME = "coffin-shell";
     private static final String PREF_DEBUG = "shell_debug";
-    /** Default debug OFF for public release build v20. The debug toggle in
+    /** Default debug OFF for public release build v22. The debug toggle in
      * the loader is still available (takes effect after restarting the app). */
     private static final boolean DEBUG_DEFAULT = false;
 
@@ -165,6 +166,73 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    // ------------------------------------------------------------------
+    // UI language (v22): install progress/errors follow the player's
+    // language (id/en/es/pt-br/vi). Stored in SharedPreferences
+    // 'coffin-shell' key 'ui_lang' ('auto' = follow the device).
+    // Only id/en strings exist natively; es/pt-br/vi fall back to
+    // English — never claim a translation that does not exist.
+    // ------------------------------------------------------------------
+    private static final String PREF_UI_LANG = "ui_lang";
+    /** Fallback extracted-game size when the ZIP's uncompressed total
+     * cannot be read (~590 MB game). */
+    private static final long FALLBACK_EXTRACTED_BYTES = 590L * 1024L * 1024L;
+
+    /** Effective UI language code: stored 'ui_lang', else the device locale.
+     * Default follows the device, NOT 'id'. Never returns "auto". */
+    private String effectiveUiLang() {
+        try {
+            SharedPreferences p = getApplicationContext()
+                    .getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+            String v = p.getString(PREF_UI_LANG, null);
+            if (v != null) {
+                v = v.trim().toLowerCase(Locale.US);
+                if (!v.isEmpty() && !"auto".equals(v)) {
+                    if ("pt".equals(v)) return "pt-br";
+                    if ("id".equals(v) || "en".equals(v) || "es".equals(v)
+                            || "pt-br".equals(v) || "vi".equals(v)) return v;
+                    return "en";
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            Locale loc = Locale.getDefault();
+            String lang = loc == null ? "" : loc.getLanguage();
+            if ("in".equals(lang)) lang = "id"; // old Indonesian code
+            if ("id".equals(lang)) return "id";
+            if ("es".equals(lang)) return "es";
+            if ("pt".equals(lang)) return "pt-br";
+            if ("vi".equals(lang)) return "vi";
+        } catch (Exception ignored) {
+        }
+        return "en";
+    }
+
+    /** Indonesian text when the player uses Indonesian, otherwise English. */
+    private String t(String id, String en) {
+        return "id".equals(effectiveUiLang()) ? id : en;
+    }
+
+    private String tf(String idFmt, String enFmt, Object... args) {
+        return String.format(Locale.US, t(idFmt, enFmt), args);
+    }
+
+    /** Human-readable byte count ("590 MB", "1.2 GB"). */
+    private static String formatBytes(long bytes) {
+        if (bytes < 0) return "?";
+        if (bytes >= 1024L * 1024L * 1024L) {
+            return String.format(Locale.US, "%.1f GB", bytes / (1024.0 * 1024.0 * 1024.0));
+        }
+        if (bytes >= 1024L * 1024L) {
+            return String.format(Locale.US, "%.0f MB", bytes / (1024.0 * 1024.0));
+        }
+        if (bytes >= 1024L) {
+            return String.format(Locale.US, "%.0f KB", bytes / 1024.0);
+        }
+        return bytes + " B";
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         // WebView debugging MUST be enabled before the first WebView is created
@@ -187,12 +255,19 @@ public class MainActivity extends BridgeActivity {
         }
         super.onCreate(savedInstanceState);
 
-        // v21: lock to landscape (game is 1920x1080; panel & gamepad are
-        // designed landscape). sensorLandscape = rotating 180 degrees stays
-        // landscape. The manifest also gets
-        // android:screenOrientation="sensorLandscape" from prep-shell21
-        // (belt and braces).
-        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+        // v22: keep the screen on while the shell is in the foreground
+        // (installing, loader/dialog idle, and gameplay) so the screen
+        // never sleeps mid-install or mid-game.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+        // v22 (launcher portrait): the LAUNCHER is portrait-only and can
+        // never rotate to landscape — the mockup launcher is a portrait
+        // "story shelf" (max-width 420px). The GAME is still landscape
+        // (see loadGame() below, which switches to sensorLandscape).
+        // The manifest does not lock an orientation; this runtime request
+        // is the single control point, and loadGame()/showLoader() switch
+        // it when moving between launcher and game.
+        setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
 
         // RPG2Android: Immersive fullscreen mode
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -252,6 +327,36 @@ public class MainActivity extends BridgeActivity {
         // MUST be public: BridgeActivity (Capacitor 6) declares it
         // public; protected = "weaker access" -> compile error.
         super.onDestroy();
+    }
+
+    @Override
+    public void onPause() {
+        // v22: pause the game when the activity leaves the foreground
+        // (phone call, Home, task switch) so the game/audio does not
+        // keep running in the background. The game page itself also
+        // listens to visibilitychange (JS side, not touched here).
+        super.onPause();
+        try {
+            if (webView != null) {
+                webView.onPause();
+                webView.pauseTimers();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "onPause: webView pause failed", e);
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        try {
+            if (webView != null) {
+                webView.onResume();
+                webView.resumeTimers();
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "onResume: webView resume failed", e);
+        }
     }
 
     // ------------------------------------------------------------------
@@ -345,7 +450,7 @@ public class MainActivity extends BridgeActivity {
 
     private void loadGame() {
         if (!isGameInstalled()) {
-            postError("Belum ada game terpasang. Pilih file ZIP dulu.");
+            postError(t("Belum ada game terpasang. Pilih file ZIP dulu.", "No game installed yet. Pick a ZIP file first."));
             return;
         }
         // Refresh the shell files on a background thread BEFORE the game
@@ -358,9 +463,15 @@ public class MainActivity extends BridgeActivity {
             try {
                 Bridge b = getBridge();
                 if (b == null) {
-                    postError("Bridge Capacitor belum siap.");
+                    postError(t("Bridge Capacitor belum siap.", "Capacitor bridge is not ready yet."));
                     return;
                 }
+                // Game = landscape (1920x1080; panel & gamepad are designed
+                // landscape). sensorLandscape keeps 180-degree rotation
+                // landscape. This runs on the UI thread (loadGame's
+                // runOnUiThread), so the rotation applies before the
+                // game page appears.
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
                 // Capacitor's local server serves files/game/ at origin
                 // https://localhost/ (same as the loader & build 16).
                 // setServerBasePath already loads appUrl ("/" -> index.html).
@@ -369,7 +480,7 @@ public class MainActivity extends BridgeActivity {
                         + " (origin https://localhost/)");
             } catch (Exception e) {
                 Log.e(TAG, "loadGame failed", e);
-                postError("Gagal memuat game: " + e.getMessage());
+                postError(tf("Gagal memuat game: %s", "Failed to load the game: %s", e.getMessage()));
             }
             });
         }).start();
@@ -387,7 +498,7 @@ public class MainActivity extends BridgeActivity {
     // phone can lag several builds behind (the game looks unchanged after an
     // update). At boot, compare the SHA-256 of each installed shell file
     // with the APK asset (not the version number — GP8_VERSION is the same
-    // for every v21 build); when one differs, copy it over and patch the
+    // for every v22 build); when one differs, copy it over and patch the
     // index if needed. A refresh must never break booting: every error is
     // swallowed and the game still loads with the old files. REFRESH_LOCK
     // keeps two refreshes from writing the same file at once.
@@ -468,6 +579,8 @@ public class MainActivity extends BridgeActivity {
                     if (webView != null) webView.loadUrl(LOADER_URL);
                     return;
                 }
+                // Back to the launcher = back to portrait (see onCreate).
+                setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
                 // Return the server to the assets (loader): DEFAULT_WEB_ASSET_DIR = "public".
                 b.setServerAssetPath("public");
                 Log.i(TAG, "Back to loader (setServerAssetPath public)");
@@ -494,6 +607,13 @@ public class MainActivity extends BridgeActivity {
                 o.put("port", -1);
                 o.put("shellVersion", SHELL_VERSION);
                 o.put("debug", isDebugOn());
+                o.put("uiLang", effectiveUiLang());
+                o.put("freeBytes", freeBytes());
+                long knownZipSize = installed ? readShellInfo().optLong("zipSize", -1) : -1;
+                o.put("zipSizeBytes", knownZipSize);
+                o.put("requiredBytesEstimate", knownZipSize > 0
+                        ? requiredBytesEstimate(knownZipSize, FALLBACK_EXTRACTED_BYTES)
+                        : FALLBACK_EXTRACTED_BYTES);
                 if (installed) {
                     JSONObject info = readShellInfo();
                     o.put("zipName", info.optString("zipName", null));
@@ -525,7 +645,7 @@ public class MainActivity extends BridgeActivity {
                             "application/zip", "application/x-zip-compressed"});
                 } catch (Exception e) {
                     Log.e(TAG, "pickZip launch failed", e);
-                    postError("Tidak bisa membuka pemilih file: " + e.getMessage());
+                    postError(tf("Tidak bisa membuka pemilih file: %s", "Could not open the file picker: %s", e.getMessage()));
                 }
             });
         }
@@ -539,7 +659,7 @@ public class MainActivity extends BridgeActivity {
                             "application/zip", "application/x-zip-compressed"});
                 } catch (Exception e) {
                     Log.e(TAG, "pickLangPack launch failed", e);
-                    postError("Tidak bisa membuka pemilih file: " + e.getMessage());
+                    postError(tf("Tidak bisa membuka pemilih file: %s", "Could not open the file picker: %s", e.getMessage()));
                 }
             });
         }
@@ -560,7 +680,7 @@ public class MainActivity extends BridgeActivity {
                     saveExportPicker.launch("coffin-saves.json");
                 } catch (Exception e) {
                     Log.e(TAG, "exportSavesToFile launch failed", e);
-                    postError("Tidak bisa membuka pemilih file: " + e.getMessage());
+                    postError(tf("Tidak bisa membuka pemilih file: %s", "Could not open the file picker: %s", e.getMessage()));
                     postJs("window.__saveExportDone && window.__saveExportDone(false);");
                 }
             });
@@ -578,7 +698,7 @@ public class MainActivity extends BridgeActivity {
                             "application/json", "text/plain"});
                 } catch (Exception e) {
                     Log.e(TAG, "importSavesFromFile launch failed", e);
-                    postError("Tidak bisa membuka pemilih file: " + e.getMessage());
+                    postError(tf("Tidak bisa membuka pemilih file: %s", "Could not open the file picker: %s", e.getMessage()));
                     postJs("window.__saveImportData && window.__saveImportData(false);");
                 }
             });
@@ -591,7 +711,11 @@ public class MainActivity extends BridgeActivity {
 
         @JavascriptInterface
         public void showLoader() {
-            showLoader();
+            // JANGAN showLoader() polos: di dalam ShellBridge itu memanggil
+            // method ini sendiri (rekursi tak berujung -> StackOverflowError,
+            // panggilan JS gagal diam-diam). Inilah kenapa tombol "Ganti file
+            // game" di panel game tidak melakukan apa-apa di HP.
+            MainActivity.this.showLoader();
         }
 
         @JavascriptInterface
@@ -603,10 +727,10 @@ public class MainActivity extends BridgeActivity {
                     deleteRecursive(gameBakDir());
                     File z = gameZipFile();
                     if (z.exists() && !z.delete()) Log.w(TAG, "could not delete game.zip");
-                    showLoader();
+                    MainActivity.this.showLoader();
                 } catch (Exception e) {
                     Log.e(TAG, "resetGame", e);
-                    postError("Gagal menghapus game: " + e.getMessage());
+                    postError(tf("Gagal menghapus game: %s", "Failed to delete the game: %s", e.getMessage()));
                 }
             }).start();
         }
@@ -626,6 +750,31 @@ public class MainActivity extends BridgeActivity {
             } catch (Exception e) {
                 Log.e(TAG, "setDebug", e);
             }
+        }
+
+        /** Loader sync (v22): remember the player's language choice
+         * (id/en/es/pt-br/vi/auto). Unknown values fall back to "auto". */
+        @JavascriptInterface
+        public void setUiLang(String lang) {
+            try {
+                String v = lang == null ? "auto" : lang.trim().toLowerCase(Locale.US);
+                if (!"id".equals(v) && !"en".equals(v) && !"es".equals(v)
+                        && !"pt-br".equals(v) && !"vi".equals(v) && !"auto".equals(v)) {
+                    if ("pt".equals(v)) v = "pt-br";
+                    else v = "auto";
+                }
+                getApplicationContext().getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                        .edit().putString(PREF_UI_LANG, v).apply();
+                Log.i(TAG, "ui_lang set to " + v + " (effective: " + effectiveUiLang() + ")");
+            } catch (Exception e) {
+                Log.e(TAG, "setUiLang", e);
+            }
+        }
+
+        /** Effective UI language code (resolved, never "auto"). */
+        @JavascriptInterface
+        public String getUiLang() {
+            return effectiveUiLang();
         }
 
         /** Game-page watchdog -> files/diag.log */
@@ -670,13 +819,18 @@ public class MainActivity extends BridgeActivity {
     // SAF result -> install
     // ------------------------------------------------------------------
 
+    // v22 (item 18): the loader (JS) auto-backs up the saves BEFORE
+    // calling pickZip, and the native install below never deletes the
+    // old game before verifyBootFiles(tmp) passes — installGame extracts
+    // into game-tmp/ and only swaps it in after verification, so a
+    // failed install leaves the old game (and its saves) untouched.
     private void onZipPicked(Uri uri) {
         if (uri == null) {
             postJs("window.__shellCancelled && window.__shellCancelled();");
             return;
         }
         if (installing) {
-            postError("Pemasangan sedang berjalan, tunggu selesai.");
+            postError(t("Pemasangan sedang berjalan, tunggu selesai.", "An install is already running, please wait."));
             return;
         }
         installing = true;
@@ -684,7 +838,7 @@ public class MainActivity extends BridgeActivity {
     }
 
     // ------------------------------------------------------------------
-    // Drop-in language pack ("Tambah bahasa", v21)
+    // Drop-in language pack ("Tambah bahasa", v22)
     // ------------------------------------------------------------------
 
     private void onLangPackPicked(Uri uri) {
@@ -693,7 +847,7 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         if (installing) {
-            postError("Pemasangan sedang berjalan, tunggu selesai.");
+            postError(t("Pemasangan sedang berjalan, tunggu selesai.", "An install is already running, please wait."));
             return;
         }
         installing = true;
@@ -712,14 +866,14 @@ public class MainActivity extends BridgeActivity {
             return;
         }
         try (OutputStream out = getContentResolver().openOutputStream(uri)) {
-            if (out == null) throw new IOException("Tidak bisa membuka file tujuan.");
+            if (out == null) throw new IOException(t("Tidak bisa membuka file tujuan.", "Could not open the destination file."));
             out.write(json.getBytes(StandardCharsets.UTF_8));
             out.flush();
             Log.i(TAG, "saves extracted (" + json.length() + " chars) -> " + uri);
             postJs("window.__saveExportDone && window.__saveExportDone(true);");
         } catch (Exception e) {
             Log.e(TAG, "onSaveExportPicked", e);
-            postError("Gagal menulis file save: " + e.getMessage());
+            postError(tf("Gagal menulis file save: %s", "Failed to write the save file: %s", e.getMessage()));
             postJs("window.__saveExportDone && window.__saveExportDone(false);");
         }
     }
@@ -731,7 +885,7 @@ public class MainActivity extends BridgeActivity {
         }
         new Thread(() -> {
             try (InputStream in = getContentResolver().openInputStream(uri)) {
-                if (in == null) throw new IOException("Tidak bisa membuka file save.");
+                if (in == null) throw new IOException(t("Tidak bisa membuka file save.", "Could not open the save file."));
                 ByteArrayOutputStream buf = new ByteArrayOutputStream();
                 byte[] b = new byte[32768];
                 int r;
@@ -745,7 +899,7 @@ public class MainActivity extends BridgeActivity {
                 postJs("window.__saveImportData && window.__saveImportData(true);");
             } catch (Exception e) {
                 Log.e(TAG, "onSaveImportPicked", e);
-                postError("Gagal membaca file save: " + e.getMessage());
+                postError(tf("Gagal membaca file save: %s", "Failed to read the save file: %s", e.getMessage()));
                 postJs("window.__saveImportData && window.__saveImportData(false);");
             }
         }).start();
@@ -762,16 +916,16 @@ public class MainActivity extends BridgeActivity {
         File zipFile = new File(getFilesDir(), LANG_ZIP_NAME);
         try {
             if (!isGameInstalled()) {
-                throw new IOException("Belum ada game terpasang. Pasang game dulu.");
+                throw new IOException(t("Belum ada game terpasang. Pasang game dulu.", "No game installed yet. Install the game first."));
             }
-            postProgress(1, "Menyalin paket bahasa...");
+            postProgress(1, t("Menyalin paket bahasa...", "Copying language pack..."));
             String zipName = queryDisplayName(uri);
             long zipSize = querySize(uri);
             copyUriToFile(uri, zipFile, zipSize);
-            postProgress(25, "Memeriksa paket bahasa...");
+            postProgress(25, t("Memeriksa paket bahasa...", "Checking language pack..."));
 
             if (!isValidZip(zipFile)) {
-                throw new IOException("File bukan ZIP yang valid (header PK tidak ditemukan).");
+                throw new IOException(t("File bukan ZIP yang valid (header PK tidak ditemukan).", "Not a valid ZIP file (PK header not found)."));
             }
             // Validate contents BEFORE extracting: exactly one data-<code>
             // folder, known code, System.json present, >= 200 JSON files,
@@ -780,7 +934,7 @@ public class MainActivity extends BridgeActivity {
             int totalEntries;
             try (ZipFile zf = new ZipFile(zipFile)) {
                 totalEntries = zf.size();
-                if (totalEntries <= 0) throw new IOException("ZIP kosong.");
+                if (totalEntries <= 0) throw new IOException(t("ZIP kosong.", "ZIP is empty."));
                 String foundCode = null;
                 boolean hasSystem = false;
                 int jsonCount = 0;
@@ -790,35 +944,31 @@ public class MainActivity extends BridgeActivity {
                     String name = e.getName().replace('\\', '/');
                     while (name.startsWith("/")) name = name.substring(1);
                     if (name.isEmpty() || name.contains("..")) {
-                        throw new IOException("Entri ZIP tidak aman: " + e.getName());
+                        throw new IOException(tf("Entri ZIP tidak aman: %s", "Unsafe ZIP entry: %s", e.getName()));
                     }
                     String[] parts = name.split("/", 2);
                     if (parts.length < 2 || !parts[0].startsWith("data-")) {
-                        throw new IOException("Paket bahasa hanya boleh berisi folder data-<kode>/ "
-                                + "(ditemukan: " + e.getName() + ").");
+                        throw new IOException(tf("Paket bahasa hanya boleh berisi folder data-<kode>/ (ditemukan: %s).", "A language pack may only contain a data-<code>/ folder (found: %s).", e.getName()));
                     }
                     String c = parts[0].substring(5);
                     boolean known = false;
                     for (String k : LANG_PACK_CODES) if (k.equals(c)) { known = true; break; }
                     if (!known) {
-                        throw new IOException("Kode bahasa tidak dikenal: " + c
-                                + " (yang didukung: id, en, es, pt-br, vi).");
+                        throw new IOException(tf("Kode bahasa tidak dikenal: %s (yang didukung: id, en, es, pt-br, vi).", "Unknown language code: %s (supported: id, en, es, pt-br, vi).", c));
                     }
                     if (foundCode == null) foundCode = c;
                     else if (!foundCode.equals(c)) {
-                        throw new IOException("Paket berisi lebih dari satu bahasa: "
-                                + foundCode + " dan " + c + ".");
+                        throw new IOException(tf("Paket berisi lebih dari satu bahasa: %s dan %s.", "Pack contains more than one language: %s and %s.", foundCode, c));
                     }
                     if (parts[1].equals("System.json")) hasSystem = true;
                     if (parts[1].toLowerCase(Locale.US).endsWith(".json")) jsonCount++;
                 }
-                if (foundCode == null) throw new IOException("Tidak ada folder data-<kode>/ di ZIP.");
+                if (foundCode == null) throw new IOException(t("Tidak ada folder data-<kode>/ di ZIP.", "No data-<code>/ folder in the ZIP."));
                 if (!hasSystem) {
-                    throw new IOException("System.json tidak ditemukan di data-" + foundCode + "/.");
+                    throw new IOException(tf("System.json tidak ditemukan di data-%s/.", "System.json not found in data-%s/.", foundCode));
                 }
                 if (jsonCount < 200) {
-                    throw new IOException("Paket bahasa tidak lengkap (" + jsonCount
-                            + " file JSON, seharusnya 233).");
+                    throw new IOException(tf("Paket bahasa tidak lengkap (%d file JSON, seharusnya 233).", "Language pack is incomplete (%d JSON files, expected 233).", jsonCount));
                 }
                 code = foundCode;
             }
@@ -826,19 +976,18 @@ public class MainActivity extends BridgeActivity {
             // Extract into the game folder (same helper: backslash
             // normalisation + Zip Slip guard). Only data-<code>/ gets in,
             // because the validation above rejected every other entry.
-            postProgress(40, "Memasang paket bahasa...");
+            postProgress(40, t("Memasang paket bahasa...", "Installing language pack..."));
             int done = unzip(zipFile, gameDir(), totalEntries);
 
             // Verify the result on disk (exact case) before committing.
-            postProgress(80, "Memeriksa paket bahasa...");
+            postProgress(80, t("Memeriksa paket bahasa...", "Checking language pack..."));
             File langDir = new File(gameDir(), "data-" + code);
             if (!new File(langDir, "System.json").isFile()) {
-                throw new IOException("System.json hilang setelah ekstrak (data-" + code + ").");
+                throw new IOException(tf("System.json hilang setelah ekstrak (data-%s).", "System.json missing after extraction (data-%s).", code));
             }
             int onDisk = countJsonFiles(langDir);
             if (onDisk < 200) {
-                throw new IOException("Paket bahasa tidak lengkap di disk (" + onDisk
-                        + " file JSON).");
+                throw new IOException(tf("Paket bahasa tidak lengkap di disk (%d file JSON).", "Language pack incomplete on disk (%d JSON files).", onDisk));
             }
 
             // Record the install (files/lang-packs.json) + delete the temp ZIP.
@@ -854,7 +1003,7 @@ public class MainActivity extends BridgeActivity {
                 Log.w(TAG, "could not delete lang-pack.zip after install");
             }
 
-            postProgress(100, "Selesai.");
+            postProgress(100, t("Selesai.", "Done."));
             postJs("window.__langPackDone && window.__langPackDone("
                     + JSONObject.quote(code) + ");");
             Log.i(TAG, "Lang pack OK: data-" + code + " (" + done
@@ -864,7 +1013,7 @@ public class MainActivity extends BridgeActivity {
             if (zipFile.exists() && !zipFile.delete()) {
                 Log.w(TAG, "could not delete lang-pack.zip after failure");
             }
-            postError("Gagal memasang paket bahasa: " + e.getMessage());
+            postError(tf("Gagal memasang paket bahasa: %s", "Failed to install the language pack: %s", e.getMessage()));
         } finally {
             installing = false;
         }
@@ -894,33 +1043,140 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Install free-space check + source-ZIP detection (v22)
+    // ------------------------------------------------------------------
+
+    /** Usable bytes in the app files dir (-1 when unknown). */
+    private long freeBytes() {
+        try {
+            return getFilesDir().getUsableSpace();
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Total uncompressed size of a ZIP (-1 when unreadable). */
+    private static long uncompressedTotal(ZipFile zf) {
+        long total = 0;
+        boolean any = false;
+        Enumeration<? extends ZipEntry> en = zf.entries();
+        while (en.hasMoreElements()) {
+            ZipEntry e = en.nextElement();
+            long s = e.getSize();
+            if (s > 0) {
+                total += s;
+                any = true;
+            }
+        }
+        return any ? total : -1;
+    }
+
+    /** Estimated install footprint: ZIP copy kept in files/ + extracted game. */
+    private long requiredBytesEstimate(long zipSize, long extractedEstimate) {
+        long z = zipSize > 0 ? zipSize : 0;
+        long x = extractedEstimate > 0 ? extractedEstimate : FALLBACK_EXTRACTED_BYTES;
+        return z + x;
+    }
+
+    /** True when a ZIP looks like the GitHub source code (README.md /
+     * shell/ / .gitignore) with NO game structure (no index.html within
+     * 3 folder levels, no data/System.json) — i.e. not a game ZIP. */
+    private static boolean looksLikeSourceCodeZip(ZipFile zf) {
+        boolean marker = false;
+        boolean game = false;
+        Enumeration<? extends ZipEntry> en = zf.entries();
+        while (en.hasMoreElements()) {
+            String name = en.nextElement().getName().replace('\\', '/');
+            while (name.startsWith("/")) name = name.substring(1);
+            String lower = name.toLowerCase(Locale.US);
+            if (lower.equals("readme.md") || lower.endsWith("/readme.md")
+                    || lower.equals(".gitignore") || lower.endsWith("/.gitignore")
+                    || lower.startsWith("shell/")) {
+                marker = true;
+            }
+            int depth = 0;
+            for (int i = 0; i < lower.length(); i++) {
+                if (lower.charAt(i) == '/') depth++;
+            }
+            if ((lower.equals("index.html") || lower.endsWith("/index.html")) && depth <= 3) {
+                game = true;
+            }
+            if (lower.equals("data/system.json") || lower.endsWith("/data/system.json")) {
+                game = true;
+            }
+        }
+        return marker && !game;
+    }
+
     private void installGame(Uri uri) {
         File tmpDir = gameTmpDir();
         try {
-            postProgress(1, "Menyalin file ZIP...");
+            postProgress(1, t("Menyalin file ZIP...", "Copying ZIP file..."));
             String zipName = queryDisplayName(uri);
             long zipSize = querySize(uri);
             File zipFile = gameZipFile();
             copyUriToFile(uri, zipFile, zipSize);
-            postProgress(25, "Memeriksa file ZIP...");
+            postProgress(25, t("Memeriksa file ZIP...", "Checking ZIP file..."));
 
             // Validate: PK header + openable as a ZIP.
             if (!isValidZip(zipFile)) {
-                throw new IOException("File bukan ZIP yang valid (header PK tidak ditemukan).");
+                throw new IOException(t("File bukan ZIP yang valid (header PK tidak ditemukan).",
+                        "Not a valid ZIP file (PK header not found)."));
             }
             int totalEntries;
+            long extractedEstimate = FALLBACK_EXTRACTED_BYTES;
             try (ZipFile zf = new ZipFile(zipFile)) {
                 totalEntries = zf.size();
-                if (totalEntries <= 0) throw new IOException("ZIP kosong.");
+                if (totalEntries <= 0) {
+                    throw new IOException(t("ZIP kosong.", "ZIP is empty."));
+                }
+                // v22: a GitHub source-code ZIP (README.md / shell/ /
+                // .gitignore, no game structure) is not a game ZIP —
+                // fail here, before extracting anything.
+                if (looksLikeSourceCodeZip(zf)) {
+                    throw new IOException(t(
+                            "Ini ZIP source code, bukan ZIP game (E_SOURCE_ZIP). "
+                            + "Unduh ZIP game yang berisi index.html dan folder data/ "
+                            + "(biasanya dari halaman rilis game), bukan ZIP source code dari GitHub.",
+                            "This is a source-code ZIP, not a game ZIP (E_SOURCE_ZIP). "
+                            + "Download a game ZIP containing index.html and the data/ folder "
+                            + "(usually from the game's release page), not the GitHub source-code ZIP."));
+                }
+                long uncompressed = uncompressedTotal(zf);
+                if (uncompressed > 0) extractedEstimate = uncompressed;
+            }
+
+            // v22: free-space check BEFORE extracting (old game untouched).
+            // Required = ZIP copy kept in files/ + extracted game. The
+            // check is deliberately conservative: the ZIP copy is deleted
+            // after a successful install, so the real need is smaller.
+            long zipSizeActual = zipFile.length();
+            long requiredBytes = requiredBytesEstimate(zipSizeActual, extractedEstimate);
+            long free = freeBytes();
+            if (free >= 0 && free < requiredBytes) {
+                String needMsg = tf(
+                        "Ruang penyimpanan tidak cukup (E_NO_SPACE): butuh ~%s "
+                        + "(ZIP ~%s + hasil ekstrak ~%s), tersedia ~%s. "
+                        + "Hapus file lain lalu coba lagi.",
+                        "Not enough free space (E_NO_SPACE): need ~%s "
+                        + "(ZIP ~%s + extracted ~%s), only ~%s free. "
+                        + "Free up space and try again.",
+                        formatBytes(requiredBytes), formatBytes(zipSizeActual),
+                        formatBytes(extractedEstimate), formatBytes(free));
+                if (zipFile.exists() && !zipFile.delete()) {
+                    Log.w(TAG, "could not delete game.zip after space check failure");
+                }
+                throw new IOException(needMsg);
             }
 
             // Extract into a TEMP folder (the old game is NOT deleted first). If
             // extraction/verification fails, the old game stays intact.
-            postProgress(30, "Mengekstrak game...");
+            postProgress(30, t("Mengekstrak game...", "Extracting game..."));
             deleteRecursive(tmpDir);
-            if (!tmpDir.mkdirs()) throw new IOException("Tidak bisa membuat folder temp.");
+            if (!tmpDir.mkdirs()) throw new IOException(t("Tidak bisa membuat folder temp.", "Could not create the temp folder."));
             int done = unzip(zipFile, tmpDir, totalEntries);
-            postProgress(70, "Memeriksa file game...");
+            postProgress(70, t("Memeriksa file game...", "Checking game files..."));
 
             // Normalization: ZIP wrapped in a single top-level folder.
             normalizeGameRoot(tmpDir);
@@ -930,35 +1186,38 @@ public class MainActivity extends BridgeActivity {
             // right here with a clear message, instead of stalling at Scene_Boot.
             List<String> missing = verifyBootFiles(tmpDir);
             if (!missing.isEmpty()) {
-                throw new IOException("File boot tidak ditemukan setelah ekstrak ("
-                        + missing.size() + "): " + joinFirst(missing, 5)
-                        + ". ZIP mungkin memakai backslash atau tidak lengkap.");
+                throw new IOException(tf(
+                        "File boot tidak ditemukan setelah ekstrak (E_BOOT_FILES) (%d): %s. "
+                        + "ZIP mungkin memakai backslash atau tidak lengkap.",
+                        "Boot files missing after extraction (E_BOOT_FILES) (%d): %s. "
+                        + "The ZIP may use backslashes or be incomplete.",
+                        missing.size(), describeMissingFiles(missing, 5)));
             }
 
             // Copy shell assets (watchdog + gamepad + mobile-init + shell-loader).
-            postProgress(78, "Menyalin kontrol sentuh...");
+            postProgress(78, t("Menyalin kontrol sentuh...", "Copying touch controls..."));
             copyAssetToGame("public/watchdog.js", "watchdog.js", tmpDir);
             copyAssetToGame("public/virtual-gamepad.js", "virtual-gamepad.js", tmpDir);
             copyAssetToGame("public/mobile-init.js", "mobile-init.js", tmpDir);
             copyAssetToGame("public/shell-loader.js", "shell-loader.js", tmpDir);
 
             // Patch index.html in the tmp dir.
-            postProgress(84, "Memasang kontrol sentuh...");
+            postProgress(84, t("Memasang kontrol sentuh...", "Installing touch controls..."));
             patchGameIndex(new File(tmpDir, "index.html"));
 
             // Atomic SWAP: game/ -> game-bak/, game-tmp/ -> game/.
-            postProgress(90, "Mengaktifkan game...");
+            postProgress(90, t("Mengaktifkan game...", "Activating game..."));
             File bakDir = gameBakDir();
             deleteRecursive(bakDir);
             File curDir = gameDir();
             if (curDir.exists()) {
                 if (!curDir.renameTo(bakDir)) {
-                    throw new IOException("Tidak bisa memindahkan game lama (rename gagal).");
+                    throw new IOException(t("Tidak bisa memindahkan game lama (rename gagal).", "Could not move the old game aside (rename failed)."));
                 }
             }
             if (!tmpDir.renameTo(curDir)) {
                 if (bakDir.exists()) bakDir.renameTo(curDir); // pulihkan
-                throw new IOException("Tidak bisa mengaktifkan game baru (rename gagal).");
+                throw new IOException(t("Tidak bisa mengaktifkan game baru (rename gagal).", "Could not activate the new game (rename failed)."));
             }
             deleteRecursive(bakDir);
 
@@ -980,7 +1239,7 @@ public class MainActivity extends BridgeActivity {
             info.put("zipDeleted", zipDeleted);
             writeText(shellInfoFile(), info.toString());
 
-            postProgress(100, "Selesai.");
+            postProgress(100, t("Selesai.", "Done."));
             postJs("window.__shellDone && window.__shellDone();");
             Log.i(TAG, "Install OK: " + zipName + " (" + done + " files, gamepad v"
                     + gameVersion + ", zipDeleted=" + zipDeleted + ")");
@@ -988,7 +1247,7 @@ public class MainActivity extends BridgeActivity {
         } catch (Exception e) {
             Log.e(TAG, "installGame failed", e);
             deleteRecursive(tmpDir); // the old game stays intact
-            postError("Gagal memasang game: " + e.getMessage());
+            postError(tf("Gagal memasang game: %s", "Failed to install the game: %s", e.getMessage()));
         } finally {
             installing = false;
         }
@@ -1010,6 +1269,36 @@ public class MainActivity extends BridgeActivity {
             if (!new File(root, rel).isFile()) missing.add(rel);
         }
         return missing;
+    }
+
+    /** Human-readable description of a missing boot file, in the player's language. */
+    private String describeBootFile(String rel) {
+        if ("index.html".equals(rel)) {
+            return t("file utama game (index.html)", "main game file (index.html)");
+        }
+        if (rel.startsWith("js/")) {
+            return t("kode game (" + rel + ")", "game code (" + rel + ")");
+        }
+        if (rel.startsWith("data")) {
+            return t("data game (" + rel + ")", "game data (" + rel + ")");
+        }
+        if (rel.startsWith("icon/")) {
+            return t("ikon game (" + rel + ")", "game icon (" + rel + ")");
+        }
+        if (rel.startsWith("fonts/")) {
+            return t("font game (" + rel + ")", "game font (" + rel + ")");
+        }
+        return rel;
+    }
+
+    private String describeMissingFiles(List<String> missing, int n) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(n, missing.size()); i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(describeBootFile(missing.get(i)));
+        }
+        if (missing.size() > n) sb.append(", ...");
+        return sb.toString();
     }
 
     private static String joinFirst(List<String> list, int n) {
@@ -1055,7 +1344,7 @@ public class MainActivity extends BridgeActivity {
 
     private void copyUriToFile(Uri uri, File dst, long total) throws IOException {
         InputStream raw = getContentResolver().openInputStream(uri);
-        if (raw == null) throw new IOException("Tidak bisa membuka file yang dipilih.");
+        if (raw == null) throw new IOException(t("Tidak bisa membuka file yang dipilih.", "Could not open the selected file."));
         try (InputStream in = new BufferedInputStream(raw);
              OutputStream out = new BufferedOutputStream(new FileOutputStream(dst))) {
             byte[] buf = new byte[65536];
@@ -1069,7 +1358,7 @@ public class MainActivity extends BridgeActivity {
                     int pct = (int) (copied * 24 / total) + 1; // copy = 1..25%
                     if (pct != lastPct) {
                         lastPct = pct;
-                        postProgress(pct, "Menyalin file ZIP... " + pct + "%");
+                        postProgress(pct, tf("Menyalin file ZIP... %d%%", "Copying ZIP file... %d%%", pct));
                     }
                 }
             }
@@ -1110,16 +1399,16 @@ public class MainActivity extends BridgeActivity {
                 File out = new File(target, name);
                 // Zip Slip guard: entry must stay under the target dir.
                 if (!out.getCanonicalPath().startsWith(targetCanon)) {
-                    throw new IOException("Entri ZIP tidak aman (di luar folder game): " + rawName);
+                    throw new IOException(tf("Entri ZIP tidak aman (di luar folder game): %s", "Unsafe ZIP entry (outside the game folder): %s", rawName));
                 }
                 if (e.isDirectory() || name.endsWith("/")) {
                     if (!out.mkdirs() && !out.isDirectory()) {
-                        throw new IOException("Tidak bisa membuat folder: " + name);
+                        throw new IOException(tf("Tidak bisa membuat folder: %s", "Could not create folder: %s", name));
                     }
                 } else {
                     File parent = out.getParentFile();
                     if (parent != null && !parent.mkdirs() && !parent.isDirectory()) {
-                        throw new IOException("Tidak bisa membuat folder: " + parent);
+                        throw new IOException(tf("Tidak bisa membuat folder: %s", "Could not create folder: %s", parent));
                     }
                     try (InputStream in = new BufferedInputStream(zf.getInputStream(e));
                          OutputStream o = new BufferedOutputStream(new FileOutputStream(out))) {
@@ -1130,7 +1419,7 @@ public class MainActivity extends BridgeActivity {
                     done++;
                     if (totalEntries > 0 && done % 50 == 0) {
                         int pct = 30 + (int) (done * 40L / totalEntries); // extract = 30..70%
-                        postProgress(pct, "Mengekstrak game... " + done + "/" + totalEntries);
+                        postProgress(pct, tf("Mengekstrak game... %d/%d", "Extracting game... %d/%d", done, totalEntries));
                     }
                 }
             }
@@ -1138,37 +1427,71 @@ public class MainActivity extends BridgeActivity {
         return done;
     }
 
+    // v22: unwrap a wrapped game up to 3 folder levels deep
+    // (<folder>/index.html, <folder>/www/index.html,
+    // <folder>/<folder>/index.html, <repo>/shell/www/index.html).
+    // Fails clearly when no index.html is found that deep, or when
+    // more than one folder looks like a game.
     private void normalizeGameRoot(File root) throws IOException {
         File index = new File(root, "index.html");
         if (index.exists()) return;
         File[] kids = root.listFiles();
-        if (kids == null) throw new IOException("Folder game kosong setelah ekstrak.");
-        File wrapper = null;
-        for (File k : kids) {
-            if (k.isDirectory() && new File(k, "index.html").exists()) {
-                if (wrapper != null) {
-                    throw new IOException("ZIP berisi lebih dari satu folder game.");
-                }
-                wrapper = k;
-            }
+        if (kids == null || kids.length == 0) {
+            throw new IOException(t("Folder game kosong setelah ekstrak.",
+                    "Game folder is empty after extraction."));
         }
-        if (wrapper == null) {
-            throw new IOException("ZIP tidak berisi index.html (bukan file game).");
+        List<File> candidates = new ArrayList<>();
+        collectIndexDirs(root, 0, 3, candidates);
+        if (candidates.isEmpty()) {
+            throw new IOException(t("ZIP tidak berisi index.html (bukan file game).",
+                    "ZIP does not contain index.html (not a game file)."));
         }
-        // Move the wrapped game up one level.
-        File[] inner = wrapper.listFiles();
-        if (inner == null) throw new IOException("Folder game di dalam ZIP kosong.");
+        if (candidates.size() > 1) {
+            throw new IOException(t("ZIP berisi lebih dari satu folder game.",
+                    "ZIP contains more than one game folder."));
+        }
+        File found = candidates.get(0);
+        // Move the wrapped game up to the root.
+        File[] inner = found.listFiles();
+        if (inner == null || inner.length == 0) {
+            throw new IOException(t("Folder game di dalam ZIP kosong.",
+                    "Game folder inside the ZIP is empty."));
+        }
         for (File child : inner) {
             File dest = new File(root, child.getName());
             if (!child.renameTo(dest)) {
-                throw new IOException("Tidak bisa memindahkan: " + child.getName());
+                throw new IOException(tf("Tidak bisa memindahkan: %s",
+                        "Could not move: %s", child.getName()));
             }
         }
-        if (!wrapper.delete()) Log.w(TAG, "could not delete wrapper dir " + wrapper.getName());
-        if (!new File(root, "index.html").exists()) {
-            throw new IOException("index.html tetap tidak ditemukan setelah normalisasi.");
+        // Remove the now-empty wrapper chain (top-level folder only;
+        // everything that belonged to the game was moved up already).
+        File top = found;
+        while (top.getParentFile() != null && !top.getParentFile().equals(root)) {
+            top = top.getParentFile();
         }
-        Log.i(TAG, "Normalized wrapped ZIP (top folder " + wrapper.getName() + ")");
+        deleteRecursive(top);
+        if (!new File(root, "index.html").exists()) {
+            throw new IOException(t("index.html tetap tidak ditemukan setelah normalisasi.",
+                    "index.html still not found after normalisation."));
+        }
+        Log.i(TAG, "Normalized wrapped ZIP (game found at "
+                + root.toURI().relativize(found.toURI()).getPath() + ")");
+    }
+
+    /** Collect folders (up to maxDepth below dir) containing index.html. */
+    private void collectIndexDirs(File dir, int depth, int maxDepth, List<File> out) {
+        if (depth >= maxDepth) return;
+        File[] kids = dir.listFiles();
+        if (kids == null) return;
+        for (File k : kids) {
+            if (!k.isDirectory()) continue;
+            if (new File(k, "index.html").isFile()) {
+                out.add(k);
+            } else {
+                collectIndexDirs(k, depth + 1, maxDepth, out);
+            }
+        }
     }
 
     private void copyAssetToGame(String assetPath, String destName, File destDir) throws IOException {
@@ -1184,7 +1507,7 @@ public class MainActivity extends BridgeActivity {
     private void patchGameIndex(File index) throws IOException {
         String html = readText(index);
         if (!html.contains("</head>")) {
-            throw new IOException("index.html tidak berisi </head> (tidak bisa pasang kontrol sentuh).");
+            throw new IOException(t("index.html tidak berisi </head> (tidak bisa pasang kontrol sentuh).", "index.html has no </head> (cannot install touch controls)."));
         }
         if (html.contains("virtual-gamepad.js")) {
             Log.w(TAG, "index.html already references virtual-gamepad.js, leaving as-is");

@@ -9,7 +9,7 @@ The game runs on RPG Maker MV inside a native Android shell built with [rpg2andr
 
 ## Download
 
-- **APK:** [GitHub Releases](https://github.com/Botchan-21/Coffin-Android/releases) — the app shell, package `com.lo.coffin`. Latest: shell v21 (app version 1.0).
+- **APK:** [GitHub Releases](https://github.com/Botchan-21/Coffin-Android/releases) — the app shell, package `com.lo.coffin`. Latest: shell v22 (app version 1.0).
 
 ## Installation
 
@@ -43,6 +43,7 @@ A new release installs over the previous one without uninstalling, and saves are
 ### Language
 
 - **Indonesia / English buttons** on the loader pick the language before the game starts; the gear panel's **Bahasa** tab switches it in game (Indonesia, English, Español, Português, Tiếng Việt). Both read the same setting, so the loader and the game never disagree.
+- **Portrait launcher ("Rak cerita")**: the loader is a portrait story shelf (max 420 px) with a torn-paper fanart poster — two bundled arts (TV scene and portraits) you tap to switch, with a torn-paper transition, plus your own fanart. The game itself stays landscape. See [LAUNCHER.md](LAUNCHER.md).
 - The game itself must ship the translation: the ZIP needs a `data-en/` folder (English) and a `data-id/` folder (Indonesian dialogue and system text). The gear panel's own labels switch language too.
 - **Add language (Tambah bahasa):** the Bahasa tab has a **Tambah bahasa** button — pick a language-pack ZIP (`data-es.zip`, `data-vi.zip`, `data-pt-br.zip`) and the app installs it into the game folder as `data-<lang>/`. The panel detects it automatically (the "soon" tag disappears), and **Otomatis** mode picks it when it matches the device language. The original `data/` folder is never overwritten.
 - **Credits** and **Quit Game** on the title screen stay in English in both modes.
@@ -68,12 +69,13 @@ A new release installs over the previous one without uninstalling, and saves are
 
 Building requires a Windows PC.
 
-> **Note — shell v21:** the v21 build used the updated prep/verify scripts
-> (`prep-shell21.ps1` / `verify-shell21.ps1`, hash-pinned to the v21 files
-> and gated by `test-v21.cjs`, 72 checks). The generic scripts in
-> `shell/scripts/` below still target v20 and will be updated in a
-> follow-up; the steps are the same, only the pinned hashes and the gate
-> differ.
+> **Note — shell v22:** the scripts in `shell/scripts/` below target v22
+> (`prep-shell.ps1` / `build-shell.ps1` / `verify-shell.ps1`, hash-pinned
+> to the v22 files, `GP8_VERSION=22`, `SHELL_VERSION = 22`). The v21
+> build used the separate `prep-shell21.ps1` / `verify-shell21.ps1`
+> scripts (hash-pinned to the v21 files and gated by `test-v21.cjs`,
+> 72 checks); the steps are the same, only the pinned hashes and the
+> gate differ.
 
 ### 1. Clone the repository
 
@@ -108,21 +110,21 @@ This installs `jsdom` (see `tools/gates/package.json`), which the touch-control 
 Run the scripts in `shell/scripts/` in order, from PowerShell, as direct foreground commands (not via `Start-Process` — a child process dies when the parent session ends, while a foreground process keeps running if the connection drops; follow progress in the log files under `<GameRoot>\tools\`):
 
 ```powershell
-.\prep-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -BaseProject 'C:\Games\CoffinAndroid\coffin.apk-build16\capacitor-project' -ProjectName 'coffin-shell-v20' -ShellVersion 20
-.\build-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -ProjectName 'coffin-shell-v20' -ShellVersion 20
-.\verify-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -ProjectName 'coffin-shell-v20' -ShellVersion 20
+.\prep-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -BaseProject 'C:\Games\CoffinAndroid\coffin.apk-build16\capacitor-project' -ProjectName 'coffin-shell-v22' -ShellVersion 22
+.\build-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -ProjectName 'coffin-shell-v22' -ShellVersion 22
+.\verify-shell.ps1 -GameRoot 'C:\Games\CoffinAndroid' -ProjectName 'coffin-shell-v22' -ShellVersion 22
 ```
 
-- **Prep** copies the base project into a shell project, points `keystore.properties` at the shell project's keystore, removes the base project's `www/` and build outputs, then installs the shell loader (`shell/www/`) and `MainActivity.java`, verifying every file by SHA256. It also checks the shell version matches and that the gamepad file is the generated v20 file.
+- **Prep** copies the base project into a shell project, points `keystore.properties` at the shell project's keystore, removes the base project's `www/` and build outputs, then installs the shell loader (`shell/www/`) and `MainActivity.java`, verifying every file by SHA256. It also checks the shell version matches and that the gamepad file is the generated v22 file. The loader ships with two cropped fanart images (`shell/www/art/`), so `www/` is 8 files and the APK's `assets/public` is 10 files.
 - **Build** runs `npx cap copy` and `gradlew assembleRelease`, checks that `assets/public` holds only the loader files (no game assets), and prints the APK size, SHA256, package info, and certificate fingerprint.
-- **Verify** checks the finished APK before it is accepted: asset-free contents, language-switch files (hash-pinned), mobile-init v3, watchdog, gamepad v20 plus the runtime gates (`tools/gates/`, jsdom + smoke, 6 runs), native dex markers, manifest (no cleartext traffic), 15 mipmap icons, and the certificate fingerprint. It also verifies the known-good backup APKs were not touched and, when present, that the game ZIP has forward-slash entries only.
+- **Verify** checks the finished APK before it is accepted: asset-free contents, language-switch files (hash-pinned), mobile-init v22, watchdog, gamepad v22 plus the runtime gates (`tools/gates/`, jsdom + smoke, 6 runs), native dex markers, manifest (no cleartext traffic), 15 mipmap icons, and the certificate fingerprint. It also verifies the known-good backup APKs were not touched and, when present, that the game ZIP has forward-slash entries only.
 
 The build produces:
 
-- `coffin-shell-v20.apk` — the asset-free app shell (engine + touch controls + game-file loader). Install it with:
+- `coffin-shell-v22.apk` — the asset-free app shell (engine + touch controls + game-file loader). Install it with:
 
   ```
-  adb install -r coffin-shell-v20.apk
+  adb install -r coffin-shell-v22.apk
   ```
 
 - The game ZIP is made separately by you: zip the decrypted staging files with a tool that stores forward-slash entry names (for example 7-Zip). Do not use PowerShell's `Compress-Archive` or .NET Framework `ZipFile.CreateFromDirectory` — they store backslashes, and the game will not load on Android.
