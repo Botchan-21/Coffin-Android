@@ -10,7 +10,7 @@
 #
 # Usage:
 #   .\build-shell.ps1 [-GameRoot 'C:\Games\CoffinAndroid'] `
-#     [-ProjectName 'coffin-shell-v20'] [-ShellVersion 20] `
+#     [-ProjectName 'coffin-shell-v22'] [-ShellVersion 22] `
 #     [-SdkRoot 'C:\Android\Sdk']
 #
 # Prerequisites (on the builder's PC):
@@ -26,8 +26,8 @@
 # builder's machine is embedded in the logic (only default values).
 param(
     [string]$GameRoot = 'C:\Games\CoffinAndroid',
-    [string]$ProjectName = 'coffin-shell-v20',
-    [int]$ShellVersion = 20,
+    [string]$ProjectName = 'coffin-shell-v22',
+    [int]$ShellVersion = 22,
     [string]$SdkRoot = 'C:\Android\Sdk',
     [string]$ExpectedCertSha256 = '9B:0C:9C:9C:8E:12:5C:EF:40:C9:39:F3:22:94:B1:47:19:2E:55:6B:DF:48:B7:4D:1A:BE:19:00:F9:59:E0:17'
 )

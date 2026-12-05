@@ -1,52 +1,152 @@
 <!DOCTYPE html>
-<html lang="id">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-<title>The Coffin of Andy and Leyley</title>
+<html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>The Coffin of Andy and Leyley — Rak cerita</title>
 <style>
-  html,body{margin:0;padding:0;background:#000;color:#eee;font-family:Arial,sans-serif;height:100%}
-  body{display:flex;align-items:center;justify-content:center}
-  .card{width:340px;max-width:92vw;background:#141414;border:2px solid rgba(255,255,255,.35);border-radius:14px;padding:20px 22px;text-align:center;box-sizing:border-box}
-  h1{font-size:19px;margin:0 0 4px;color:#fff}
-  .sub{font-size:12px;color:#aaa;margin-bottom:14px}
-  .langrow{display:flex;gap:8px;align-items:center;justify-content:center;margin-bottom:12px}
-  .langlabel{font-size:13px;color:#aaa;white-space:nowrap}
-  .btn.lang{flex:1;margin-top:0;padding:9px 6px;font-size:14px}
-  .btn.lang.active{background:rgba(76,175,80,.55)}
-  .status{font-size:14px;line-height:1.5;background:rgba(255,255,255,.08);border-radius:10px;padding:10px;margin-bottom:12px;word-break:break-word;text-align:left}
-  .progress{height:10px;background:rgba(255,255,255,.12);border-radius:6px;overflow:hidden;margin-bottom:12px;display:none}
-  #bar{height:100%;width:0%;background:#4caf50}
-  .msg{font-size:13px;color:#ddd;min-height:18px;margin-bottom:12px;word-break:break-word;text-align:left}
-  .btn{display:block;width:100%;margin-top:10px;padding:12px 6px;border-radius:10px;background:rgba(76,175,80,.35);border:2px solid rgba(76,175,80,.9);color:#fff;font-size:15px;cursor:pointer}
-  .btn.primary{background:rgba(76,175,80,.55)}
-  .btn.ghost{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.3)}
-  .btn.small{width:auto;display:inline-block;padding:6px 14px;font-size:13px;margin-top:14px}
-  .btn:disabled{opacity:.45;cursor:default}
-  .note{font-size:12px;color:#999;margin-top:14px;line-height:1.5}
+:root{--ink:#141211;--paper:#e8dcc4;--a:#7fae5a;--b:#c4607e}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--ink);color:var(--paper);font:15px/1.4 Georgia,"Times New Roman",serif;display:flex;justify-content:center}
+button,label.btn{font:inherit;cursor:pointer;border:0;color:inherit;background:none}
+:focus-visible,label:focus-within{outline:2px dashed var(--a);outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<main>
+<style>
+main{width:100%;max-width:420px;padding:16px 18px 28px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+h1{font-size:13px;font-weight:400;font-style:italic;opacity:.7}
+.lang{display:flex;border:1.5px solid var(--paper);border-radius:3px;overflow:hidden}
+.lang button{padding:6px 12px;font-size:13px}
+.lang [aria-pressed=true]{background:var(--paper);color:var(--ink)}
+.poster{position:relative;aspect-ratio:3/4;background:var(--paper);padding:9px;transform:rotate(-1.2deg);clip-path:polygon(0 1%,30% 0,64% .8%,100% 0,99% 45%,100% 99%,68% 100%,35% 99%,0 100%,1% 55%)}
+.poster>div{position:relative;width:100%;height:100%;overflow:hidden;background:#3a3430}
+.poster svg,.poster img{width:100%;height:100%;object-fit:cover;display:block}
+.poster img[hidden]{display:none}
+.pick{position:absolute;right:8px;bottom:8px;background:var(--ink)!important;padding:8px 11px;font-size:12px;border-radius:2px}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 </style>
-</head>
-<body>
-<div class="card">
-  <h1>The Coffin of Andy and Leyley</h1>
-  <div class="sub">Android Shell &middot; Ported by Botchan21</div>
-  <div class="langrow" id="langrow">
-    <span class="langlabel" id="lang-label">Bahasa</span>
-    <button id="btn-lang-id" class="btn lang active">Indonesia</button>
-    <button id="btn-lang-en" class="btn lang">English</button>
+<header><h1 data-t="title">Rak cerita</h1>
+<div class="lang"><button data-l="id" aria-pressed="true">Indonesia</button><button data-l="en" aria-pressed="false">English</button></div></header>
+<section class="poster" id="poster" role="button" tabindex="0" aria-label="Poster: ketuk untuk ganti art"><div>
+<svg id="art" viewBox="0 0 300 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Ilustrasi sementara: ngengat dan bulan" hidden>
+<rect width="300" height="400" fill="#4a423c"/>
+<circle cx="150" cy="145" r="96" fill="var(--paper)"/>
+<g fill="var(--ink)" stroke="var(--paper)" stroke-width="3">
+<path d="M148 190C110 100 40 90 30 130S70 220 148 205Z"/><path d="M152 190C190 100 260 90 270 130S230 220 152 205Z"/>
+<path d="M148 205C90 205 70 270 105 285S145 245 150 215Z"/><path d="M152 205C210 205 230 270 195 285S155 245 150 215Z"/>
+<ellipse cx="150" cy="212" rx="11" ry="48"/></g>
+<circle cx="82" cy="146" r="13" fill="var(--a)"/><circle cx="218" cy="146" r="13" fill="var(--b)"/>
+<path d="M146 166Q130 125 112 120M154 166Q170 125 188 120" fill="none" stroke="var(--ink)" stroke-width="3"/>
+<path d="M0 340L55 322L100 338L160 315L215 337L260 320L300 333V400H0Z" fill="var(--ink)"/>
+</svg>
+<img id="img" src="art/art-tv.jpg" alt="Poster fanart pilihanmu">
+<label class="btn pick"><span data-t="pick">Pasang fanart</span><input type="file" id="fan" accept="image/*"></label>
+</div></section>
+<p id="art-caption"><span id="art-name">TV — Andy &amp; Leyley</span> · <span data-t="artHint">Ketuk poster untuk ganti art</span></p>
+
+<style>
+.status{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.note{background:var(--paper);color:var(--ink);padding:14px 10px 10px;position:relative;transform:rotate(1deg);font-size:13px}
+.note+.note{transform:rotate(-1.4deg)}
+.note::before{content:"";position:absolute;top:-6px;left:32%;width:36%;height:12px;background:var(--a);opacity:.85}
+.note+.note::before{background:var(--b)}
+.note b{display:block;font-size:12px;font-style:italic;font-weight:400;opacity:.7}
+</style>
+<div class="status">
+<div class="note"><b data-t="gl">Game</b><span id="gs">Belum ada game terpasang.</span></div>
+<div class="note"><b data-t="sl">Save</b><span id="save-info">Tidak ada save di HP ini.</span></div>
+</div>
+<div class="note" id="space-note"><b data-t="space">Ruang kosong</b><span id="space-info">Memeriksa ruang kosong...</span></div>
+
+<style>
+.main{display:block;width:100%;background:var(--a)!important;color:var(--ink)!important;font-size:19px!important;font-weight:700;padding:17px;clip-path:polygon(0 8%,4% 0,97% 4%,100% 0,98% 50%,100% 94%,95% 100%,3% 95%,0 100%,2% 50%);transition:transform .1s}
+.main:active,.tab:active{transform:scale(.97)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.tab{border:1.5px solid var(--b)!important;padding:12px;border-radius:3px 16px 3px 16px;transition:transform .1s}
+.row .tab+.tab{border-radius:16px 3px 16px 3px}
+footer{display:flex;gap:14px;align-items:flex-start;margin-top:12px;font-size:12px}
+footer p{opacity:.65;flex:1}
+#btn-debug{border:1px dashed var(--paper);padding:7px 9px;font-size:12px;white-space:nowrap}
+#btn-debug[aria-pressed=true]{background:var(--b);color:var(--ink);border-style:solid}
+#msg{min-height:22px;margin-top:10px;text-align:center;font-size:13px;font-style:italic;color:var(--a)}
+</style>
+<div id="update-banner" class="note" style="display:none">
+  <b data-t="update">Update</b><span id="update-text"></span>
+  <div class="row"><button class="tab" id="btn-update-view">Lihat di GitHub</button><button class="tab" id="btn-update-dismiss">Nanti</button></div>
+</div>
+<div id="whatsnew" class="note" style="display:none">
+  <b data-t="update">Update</b><span id="whatsnew-text"></span>
+  <div class="row"><button class="tab" id="btn-whatsnew-dismiss">Tutup</button></div>
+</div>
+<div id="progress"><div id="bar"></div></div>
+<button class="main" id="zip" data-t="zip">Pilih file ZIP</button>
+<div class="row"><button class="tab" id="btn-export-save" data-t="exp">Ekspor save</button><button class="tab" id="btn-import-save" data-t="imp">Impor save</button></div>
+<div class="row"><button class="tab" id="btn-guide" data-t="guideBtn">Panduan</button><button class="tab" id="btn-report" data-t="reportBtn">Laporkan masalah</button></div>
+<p id="msg" role="status"></p>
+<button id="btn-remove" class="linklike" style="display:none">Hapus game</button>
+<footer><p data-t="help">Pilih file ZIP game, lalu jalankan game. ZIP dihapus dari HP setelah install berhasil (copy di laptop tetap ada).</p>
+<button id="btn-debug" aria-pressed="false">Debug: OFF</button></footer>
+
+<!-- v22 additions, in the mockup's paper/ink language: guide + report panels, generic modal -->
+<style>
+#art-caption{text-align:center;font-size:12px;font-style:italic;opacity:.65;margin:10px 0 0}
+.poster{cursor:pointer}
+.poster img{object-fit:contain}
+/* v22 launcher: transisi sobekan kertas. Saat ganti art, art lama
+   terbelah jadi dua potong sepanjang garis sobek diagonal bergerigi;
+   kedua potong terlepas (geser + putar sedikit, memudar) dan art baru
+   terlihat di baliknya. Potongan memakai clip-path + drop-shadow agar
+   tepi sobeknya terasa seperti kertas. */
+.tear-piece{position:absolute;inset:0;overflow:hidden;pointer-events:none;transition:transform .75s ease-in,opacity .75s ease-in;filter:drop-shadow(0 3px 4px rgba(0,0,0,.45))}
+.tear-piece img{width:100%;height:100%;object-fit:contain;display:block}
+.tear-piece.go-a{transform:translate(14%,-16%) rotate(5deg);opacity:0}
+.tear-piece.go-b{transform:translate(-14%,16%) rotate(-5deg);opacity:0}
+/* Goyangan bingkai di akhir sobekan: poster (basis -1.2deg) bergoyang
+   kecil sekali lalu kembali. Durasi total sobekan ~750 ms + goyang 300 ms. */
+@keyframes poster-wobble{0%{transform:rotate(-1.2deg)}35%{transform:rotate(-.2deg)}65%{transform:rotate(-2.1deg)}100%{transform:rotate(-1.2deg)}}
+.poster.wobble{animation:poster-wobble .3s ease-out}
+/* Warna tombol ikut memudar ke palet art baru (400 ms), tidak loncat:
+   --a/--b diganti tones() saat art baru dimuat; properti yang memakainya
+   bertransisi. (Aturan .main/.tab di bawah menimpa transition transform
+   mockup, jadi transform ikut ditulis ulang di sini.) */
+.main{transition:transform .1s,background-color .4s ease}
+.tab{transition:transform .1s,border-color .4s ease,color .4s ease}
+#msg{transition:color .4s ease}
+#bar{transition:background-color .4s ease}
+#btn-debug{transition:background-color .4s ease,border-color .4s ease,color .4s ease}
+.note::before{transition:background-color .4s ease}
+#space-note{margin:0 0 18px;transform:rotate(.6deg)}
+.note span{white-space:pre-line;display:block}
+#progress{height:8px;background:rgba(232,220,196,.18);border-radius:5px;overflow:hidden;margin:12px 0;display:none}
+#bar{height:100%;width:0%;background:var(--a)}
+.linklike{display:block;margin:6px auto 0;font-size:12px;font-style:italic;opacity:.65;text-decoration:underline}
+.panel{margin-top:12px}
+.panel .panel-body{white-space:pre-line;display:block}
+#report-text{width:100%;height:150px;margin-top:8px;background:var(--ink);color:var(--paper);border:1px solid var(--ink);border-radius:3px;font-size:11px;font-family:monospace;padding:8px;box-sizing:border-box;resize:vertical}
+#modal-overlay{position:fixed;inset:0;background:rgba(20,18,17,.85);display:none;align-items:center;justify-content:center;z-index:10}
+#modal-box{width:340px;max-width:92vw;background:var(--paper);color:var(--ink);border-radius:3px;padding:18px;box-sizing:border-box;transform:rotate(-.6deg)}
+#modal-text{font-size:14px;line-height:1.5;text-align:left;white-space:pre-line;margin-bottom:6px}
+#modal-buttons .tab{color:var(--ink);border-color:var(--b)!important}
+#modal-buttons .main{margin-top:8px}
+</style>
+<div id="guide-panel" class="note panel" style="display:none">
+  <b id="guide-title">Cara pasang game</b>
+  <span id="guide-content" class="panel-body"></span>
+  <div class="row"><button class="tab" id="btn-guide-close">Tutup</button></div>
+</div>
+<div id="report-panel" class="note panel" style="display:none">
+  <b id="report-title">Laporkan masalah</b>
+  <span id="report-note" class="panel-body"></span>
+  <textarea id="report-text" readonly></textarea>
+  <div class="row"><button class="tab" id="btn-report-copy">Salin</button><button class="tab" id="btn-report-open">Buka GitHub Issues</button></div>
+  <div class="row"><button class="tab" id="btn-report-close">Tutup</button></div>
+</div>
+</main>
+<div id="modal-overlay">
+  <div id="modal-box">
+    <div id="modal-text"></div>
+    <div id="modal-buttons"></div>
   </div>
-  <div id="status" class="status">Memeriksa...</div>
-  <div id="save-info" class="status">Memeriksa save...</div>
-  <div id="progress" class="progress"><div id="bar"></div></div>
-  <div id="msg" class="msg"></div>
-  <button id="btn-pick" class="btn primary">Pilih file ZIP</button>
-  <button id="btn-play" class="btn" style="display:none">Mainkan</button>
-  <button id="btn-remove" class="btn ghost" style="display:none">Hapus game</button>
-  <button id="btn-export-save" class="btn ghost">Ekspor save</button>
-  <button id="btn-import-save" class="btn ghost">Impor save</button>
-  <button id="btn-debug" class="btn small">Debug: OFF</button>
-  <div class="note" id="note">Pilih file ZIP game, lalu run game.</div>
 </div>
 <script src="loader.js"></script>
-</body>
-</html>
+</body></html>
